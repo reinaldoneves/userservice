@@ -1,20 +1,247 @@
 # User Service API
 
-<p><h4>A User service with Spring Boot + Spring Security and JWT
-that provides a user api for a system to authenticate a user
-using json web token.</h4></p>
+A REST API for user management and authentication built with Java, Spring Boot, Spring Security, JWT, and MySQL.
 
-<h3 align="left">Languages and Tools:</h3>
-<p align="left"> 
-<a href="https://www.java.com" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/java/java-original.svg" alt="java" width="40" height="40"/></a>
-<a href="https://www.mysql.com/" target="_blank" rel="noreferrer"> <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/mysql/mysql-original-wordmark.svg" alt="mysql" width="40" height="40"/></a> 
-<a href="https://spring.io/" target="_blank" rel="noreferrer"> <img src="https://www.vectorlogo.zone/logos/springio/springio-icon.svg" alt="spring" width="40" height="40"/> </a> 
-</p>
+This project implements a user and role management service with stateless authentication, password encryption, role-based access control, and JWT token generation and validation.
 
-Study provided by Amigos Code and GetArrays:
+## Features
 
-https://youtu.be/VVn9OG9nfH0?t=1543
-https://www.youtube.com/channel/UC3qeVkfxM7xeFt_AtZwmYhw
+- User registration and persistence
+- Role creation and management
+- Assign roles to users
+- Authentication using username and password
+- JWT access token generation
+- Refresh token endpoint
+- Stateless authentication with Spring Security
+- Password encryption using BCrypt
+- Role-based authorization
+- MySQL persistence using Spring Data JPA
+
+## Tech Stack
+
+| Technology | Purpose |
+|---|---|
+| Java 18 | Programming language |
+| Spring Boot 2.7 | Application framework |
+| Spring Security | Authentication and authorization |
+| Spring Data JPA | Persistence and ORM |
+| MySQL | Relational database |
+| JWT (Auth0 Java JWT) | Token generation and validation |
+| Maven | Dependency management and build |
+| Lombok | Boilerplate reduction |
+
+## Architecture
+
+The application is organized into separate components responsible for API endpoints, business logic, persistence, authentication, and authorization.
+
+```text
+src/main/java/io/getarrays/userservice
+├── domain
+│   ├── User.java
+│   ├── Role.java
+│   └── RoleToUserForm.java
+├── filter
+│   ├── CustomAuthenticationFilter.java
+│   └── CustomAuthorizationFilter.java
+├── repo
+│   ├── UserRepo.java
+│   └── RoleRepo.java
+├── resources
+│   └── UserResource.java
+├── security
+│   └── SecurityConfig.java
+└── service
+    ├── UserService.java
+    └── UserServiceImpl.java
+```
+
+### Main Components
+
+- **Resources:** REST endpoints for user and role operations.
+- **Services:** Business logic for user persistence, role management, and authentication.
+- **Repositories:** Database access using Spring Data JPA.
+- **Domain:** User and role entities.
+- **Security:** Spring Security configuration and custom authentication and authorization filters.
+
+## API Endpoints
+
+Base path: `/api`
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/login` | Authenticate a user and generate JWT tokens |
+| GET | `/api/users` | Retrieve the list of users |
+| POST | `/api/user/save` | Create a user |
+| POST | `/api/role/save` | Create a role |
+| POST | `/api/form/addtouser` | Assign a role to a user |
+| GET | `/api/token/refresh` | Generate a new access token using a refresh token |
+
+## Authentication Flow
+
+1. The client submits username and password to the login endpoint.
+2. Spring Security authenticates the credentials using the configured `UserDetailsService` and BCrypt password encoder.
+3. Upon successful authentication, the application generates an access token and a refresh token.
+4. The client includes the access token in subsequent requests using the `Authorization` header.
+5. The custom authorization filter validates the JWT and extracts the user's authorities.
+6. The refresh endpoint validates the refresh token and issues a new access token.
+
+### Token Response
+
+Successful authentication returns JSON containing the access and refresh tokens:
+
+```json
+{
+  "access_token": "eyJ...",
+  "refresh_token": "eyJ..."
+}
+```
+
+### Authenticated Requests
+
+Include the access token in the request header:
+
+```http
+Authorization: Bearer <access_token>
+```
+
+## Getting Started
+
+### Prerequisites
+
+- Java 18
+- Maven (or Maven Wrapper)
+- MySQL
+
+### Database Setup
+
+Create a MySQL database:
+
+```sql
+CREATE DATABASE userservice;
+```
+
+Configure your database connection in `src/main/resources/application.properties`.
+
+Do not commit database credentials. Use local configuration or environment variables for sensitive values.
+
+### Configuration
+
+The default configuration expects a MySQL database named `userservice` running locally.
+
+Update the database connection properties according to your environment before starting the application.
+
+### Running the Application
+
+Clone the repository:
+
+```bash
+git clone https://github.com/reinaldoneves/userservice.git
+cd userservice
+```
+
+Run using the Maven Wrapper:
+
+**Linux / macOS**
+
+```bash
+./mvnw spring-boot:run
+```
+
+**Windows**
+
+```bat
+mvnw.cmd spring-boot:run
+```
+
+The application will start on the default Spring Boot port:
+
+```text
+http://localhost:8080
+```
+
+## Example Requests
+
+### Create a User
+
+```http
+POST /api/user/save
+Content-Type: application/json
+```
+
+```json
+{
+  "name": "John Doe",
+  "username": "john",
+  "password": "change-me"
+}
+```
+
+### Create a Role
+
+```http
+POST /api/role/save
+Content-Type: application/json
+```
+
+```json
+{
+  "name": "ROLE_USER"
+}
+```
+
+### Assign a Role to a User
+
+```http
+POST /api/form/addtouser
+Content-Type: application/json
+```
+
+```json
+{
+  "username": "john",
+  "roleName": "ROLE_USER"
+}
+```
+
+### Authenticate
+
+```http
+POST /api/login
+```
+
+Submit the `username` and `password` parameters to authenticate and receive JWT tokens.
+
+### Refresh Token
+
+```http
+GET /api/token/refresh
+Authorization: Bearer <refresh_token>
+```
+
+Returns a new access token and the existing refresh token.
+
+## Security
+
+The project demonstrates several Spring Security concepts:
+
+- Stateless authentication
+- Custom authentication filter
+- Custom JWT authorization filter
+- BCrypt password hashing
+- Role-based access control
+- JWT claims for user authorities
+
+**This project is intended for educational and demonstration purposes. It is not production-ready.**
+
+The current implementation uses hardcoded JWT signing secrets, legacy Spring Security configuration, and simplified token handling. Additional security measures are required before production use, including externalized secrets, stronger token lifecycle management, improved exception handling, validation, and security testing.
+
+## Background
+
+This project was developed as a practical exercise in backend development using the Spring ecosystem, exploring authentication, authorization, user management, JWT, and relational persistence.
+
+## License
+
+See the repository for licensing information.
 
 Assalamu'alaikum Nelson
 
