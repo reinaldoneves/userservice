@@ -13,14 +13,12 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
-import javax.transaction.Transactional;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
 @Service
 @RequiredArgsConstructor
-@Transactional
 @Slf4j
 public class UserServiceImpl implements UserService, UserDetailsService {
 
@@ -33,7 +31,7 @@ public class UserServiceImpl implements UserService, UserDetailsService {
         User user = userRepo.findByUsername(username);
         if (user == null) {
             log.error("User not found: {}", username);
-            throw new UsernameNotFoundException(String.format("User %s not found in the database)", user.getUsername()));
+            throw new UsernameNotFoundException(String.format("User %s not found in the database", username));
         } else {
             log.info("User {} found in database.", username);
         }
@@ -56,6 +54,10 @@ public class UserServiceImpl implements UserService, UserDetailsService {
     @Override
     public Role saveRole(Role role) {
         log.info("Saving new role {} to the database", role.getName());
+        Role existingRole = roleRepo.findByName(role.getName());
+        if (existingRole != null) {
+            return existingRole;
+        }
         return roleRepo.save(role);
     }
 
@@ -63,8 +65,19 @@ public class UserServiceImpl implements UserService, UserDetailsService {
     public void addRoleToUser(String username, String roleName) {
         log.info("Adding role {} to the user {}", roleName, username);
         User user = userRepo.findByUsername(username);
+        if (user == null) {
+            throw new IllegalArgumentException("User not found: " + username);
+        }
         Role roleToAdd = roleRepo.findByName(roleName);
-        user.getRoles().add(roleToAdd);
+        if (roleToAdd == null) {
+            throw new IllegalArgumentException("Role not found: " + roleName);
+        }
+        boolean alreadyAssigned = user.getRoles().stream()
+                .anyMatch(role -> role.getName().equals(roleName));
+        if (!alreadyAssigned) {
+            user.getRoles().add(roleToAdd);
+            userRepo.save(user);
+        }
     }
 
     @Override

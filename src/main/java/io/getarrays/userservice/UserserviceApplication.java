@@ -33,10 +33,18 @@ public class UserserviceApplication {
 			userService.saveRole(new Role(null, "ROLE_ADMIN"));
 			userService.saveRole(new Role(null, "ROLE_SUPER_ADMIN"));
 
-			userService.saveUser(new User(null, "Pixinguinha","pixinguinha", "123456", new ArrayList<>()));
-			userService.saveUser(new User(null, "Moacir Santos","moacir_santos", "123456", new ArrayList<>()));
-			userService.saveUser(new User(null, "Garoto","garoto", "123456", new ArrayList<>()));
-			userService.saveUser(new User(null, "Baden Powell","baden_powell", "123456", new ArrayList<>()));
+			if (userService.getUser("pixinguinha") == null) {
+				userService.saveUser(new User(null, "Pixinguinha","pixinguinha", "123456", new ArrayList<>()));
+			}
+			if (userService.getUser("moacir_santos") == null) {
+				userService.saveUser(new User(null, "Moacir Santos","moacir_santos", "123456", new ArrayList<>()));
+			}
+			if (userService.getUser("garoto") == null) {
+				userService.saveUser(new User(null, "Garoto","garoto", "123456", new ArrayList<>()));
+			}
+			if (userService.getUser("baden_powell") == null) {
+				userService.saveUser(new User(null, "Baden Powell","baden_powell", "123456", new ArrayList<>()));
+			}
 
 			userService.addRoleToUser("pixinguinha", "ROLE_SUPER_ADMIN");
 			userService.addRoleToUser("moacir_santos", "ROLE_USER");

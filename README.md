@@ -1,6 +1,6 @@
 # User Service API
 
-A REST API for user management and authentication built with Java, Spring Boot, Spring Security, JWT, and MySQL.
+A REST API for user management and authentication built with Java, Spring Boot, Spring Security, JWT, and MongoDB.
 
 This project implements a user and role management service with stateless authentication, password encryption, role-based access control, and JWT token generation and validation.
 
@@ -15,17 +15,17 @@ This project implements a user and role management service with stateless authen
 - Stateless authentication with Spring Security
 - Password encryption using BCrypt
 - Role-based authorization
-- MySQL persistence using Spring Data JPA
+- MongoDB persistence using Spring Data MongoDB
 
 ## Tech Stack
 
 | Technology | Purpose |
 |---|---|
-| Java 18 | Programming language |
-| Spring Boot 2.7 | Application framework |
+| Java 17 | Programming language |
+| Spring Boot 3.5 | Application framework |
 | Spring Security | Authentication and authorization |
-| Spring Data JPA | Persistence and ORM |
-| MySQL | Relational database |
+| Spring Data MongoDB | Document persistence |
+| MongoDB | Document database |
 | JWT (Auth0 Java JWT) | Token generation and validation |
 | Maven | Dependency management and build |
 | Lombok | Boilerplate reduction |
@@ -59,8 +59,8 @@ src/main/java/io/getarrays/userservice
 
 - **Resources:** REST endpoints for user and role operations.
 - **Services:** Business logic for user persistence, role management, and authentication.
-- **Repositories:** Database access using Spring Data JPA.
-- **Domain:** User and role entities.
+- **Repositories:** Database access using Spring Data MongoDB.
+- **Domain:** User and role documents.
 - **Security:** Spring Security configuration and custom authentication and authorization filters.
 
 ## API Endpoints
@@ -108,27 +108,27 @@ Authorization: Bearer <access_token>
 
 ### Prerequisites
 
-- Java 18
+- Java 17
 - Maven (or Maven Wrapper)
-- MySQL
+- MongoDB Atlas or a reachable MongoDB instance
 
 ### Database Setup
 
-Create a MySQL database:
+Set the `MONGODB_URI` environment variable to your MongoDB connection URI. The application uses the `userservice` database. Keep credentials out of source control and URL-encode special characters in the URI password.
 
-```sql
-CREATE DATABASE userservice;
+**Windows PowerShell**
+
+```powershell
+$env:MONGODB_URI = "mongodb+srv://<username>:<password>@<cluster>/?retryWrites=true&w=majority"
+.\mvnw.cmd spring-boot:run
 ```
 
-Configure your database connection in `src/main/resources/application.properties`.
+**Linux / macOS**
 
-Do not commit database credentials. Use local configuration or environment variables for sensitive values.
-
-### Configuration
-
-The default configuration expects a MySQL database named `userservice` running locally.
-
-Update the database connection properties according to your environment before starting the application.
+```bash
+export MONGODB_URI='mongodb+srv://<username>:<password>@<cluster>/?retryWrites=true&w=majority'
+./mvnw spring-boot:run
+```
 
 ### Running the Application
 
@@ -233,7 +233,7 @@ The project demonstrates several Spring Security concepts:
 
 **This project is intended for educational and demonstration purposes. It is not production-ready.**
 
-The current implementation uses hardcoded JWT signing secrets, legacy Spring Security configuration, and simplified token handling. Additional security measures are required before production use, including externalized secrets, stronger token lifecycle management, improved exception handling, validation, and security testing.
+The current implementation uses hardcoded JWT signing secrets and simplified token handling. Additional security measures are required before production use, including externalized secrets, stronger token lifecycle management, improved exception handling, validation, and security testing.
 
 ## Background
 
@@ -248,5 +248,4 @@ Assalamu'alaikum Nelson
 <h3>warning!</h3>
 [TODO]
     Do refactor on the code to make it more readable. 
-    Find another class for the deprecated WebSecurityConfigurerAdapter.java 
     Write Unit Tests Treat the exceptions more elegantly
