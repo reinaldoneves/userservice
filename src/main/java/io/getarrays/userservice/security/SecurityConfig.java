@@ -2,6 +2,7 @@ package io.getarrays.userservice.security;
 
 import io.getarrays.userservice.filter.CustomAuthenticationFilter;
 import io.getarrays.userservice.filter.CustomAuthorizationFilter;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -17,34 +18,45 @@ import static org.springframework.security.config.http.SessionCreationPolicy.STA
 
 @Configuration
 @EnableWebSecurity
+@Slf4j
 public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(
             HttpSecurity http,
-            AuthenticationManager authenticationManager) throws Exception {
+            AuthenticationManager authenticationManager,
+            ApiSecurityExceptionHandler securityExceptionHandler) throws Exception {
+        log.info("Configuring security filter chain");
         CustomAuthenticationFilter customAuthenticationFilter =
                 new CustomAuthenticationFilter(authenticationManager);
 
         customAuthenticationFilter.setFilterProcessesUrl("/api/login");
+        log.debug("Authentication filter configured for POST /api/login");
 
         http
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/api/login/**", "/api/token/refresh/**").permitAll()
+                        .requestMatchers(GET, "/api/sample").authenticated()
                         .requestMatchers(GET, "/api/user/**").hasAnyAuthority("ROLE_USER")
                         .requestMatchers(POST, "/api/user/save/**").hasAnyAuthority("ROLE_ADMIN")
                         .anyRequest().authenticated())
+                .exceptionHandling(exceptionHandling -> exceptionHandling
+                        .authenticationEntryPoint(securityExceptionHandler)
+                        .accessDeniedHandler(securityExceptionHandler))
                 .authenticationManager(authenticationManager);
         http.addFilter(customAuthenticationFilter);
         http.addFilterBefore(new CustomAuthorizationFilter(), UsernamePasswordAuthenticationFilter.class);
-        return http.build();
+        SecurityFilterChain securityFilterChain = http.build();
+        log.info("Security filter chain configured");
+        return securityFilterChain;
     }
 
     @Bean
     AuthenticationManager authenticationManager(
             AuthenticationConfiguration authenticationConfiguration) throws Exception {
+        log.debug("Resolving AuthenticationManager");
         return authenticationConfiguration.getAuthenticationManager();
     }
 

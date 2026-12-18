@@ -7,4 +7,6 @@ public interface UserRepo extends MongoRepository<User, String> {
 
     User findByUsername(String username);
 
+    boolean existsByUsername(String username);
+
 }

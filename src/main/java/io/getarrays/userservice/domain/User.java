@@ -4,6 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import jakarta.validation.constraints.NotBlank;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.DBRef;
 import org.springframework.data.mongodb.core.mapping.Document;
@@ -24,8 +25,11 @@ public class User {
 
     @Id
     private String id;
+    @NotBlank(message = "must not be blank")
     private String name;
+    @NotBlank(message = "must not be blank")
     private String username;
+    @NotBlank(message = "must not be blank")
     private String password;
     @DBRef
     private Collection<Role> roles = new ArrayList<>();

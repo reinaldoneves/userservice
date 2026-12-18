@@ -12,6 +12,7 @@ public interface UserService {
 
     void addRoleToUser(String username, String role);
     User getUser(String username);
+    boolean userExists(String username);
     List<User> getUsers();
 
 }

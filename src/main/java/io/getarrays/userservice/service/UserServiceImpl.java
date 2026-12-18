@@ -2,6 +2,11 @@ package io.getarrays.userservice.service;
 
 import io.getarrays.userservice.domain.Role;
 import io.getarrays.userservice.domain.User;
+import io.getarrays.userservice.exception.DuplicateUserException;
+import io.getarrays.userservice.exception.InvalidRequestException;
+import io.getarrays.userservice.exception.InvalidUserStateException;
+import io.getarrays.userservice.exception.RoleNotFoundException;
+import io.getarrays.userservice.exception.UserNotFoundException;
 import io.getarrays.userservice.repo.RoleRepo;
 import io.getarrays.userservice.repo.UserRepo;
 import lombok.RequiredArgsConstructor;
@@ -12,6 +17,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -28,68 +34,167 @@ public class UserServiceImpl implements UserService, UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
-        User user = userRepo.findByUsername(username);
-        if (user == null) {
-            log.error("User not found: {}", username);
-            throw new UsernameNotFoundException(String.format("User %s not found in the database", username));
-        } else {
+        log.info("Starting method loadUserByUsername");
+        try {
+            log.debug("Calling UserRepo.findByUsername");
+            User user = userRepo.findByUsername(username);
+            log.debug("UserRepo.findByUsername completed");
+            if (user == null) {
+                log.error("User not found: {}", username);
+                throw new UserNotFoundException(username);
+            }
+            validateStoredRoles(user);
             log.info("User {} found in database.", username);
-        }
-        Collection<SimpleGrantedAuthority> authorities = new ArrayList<>();
-        user.getRoles()
-                .forEach(role -> {
-                    authorities.add(new SimpleGrantedAuthority(role.getName()));
-                });
 
-        return new org.springframework.security.core.userdetails.User(user.getUsername(), user.getPassword(), authorities);
+            Collection<SimpleGrantedAuthority> authorities = new ArrayList<>();
+            user.getRoles()
+                    .forEach(role -> authorities.add(new SimpleGrantedAuthority(role.getName())));
+
+            return new org.springframework.security.core.userdetails.User(
+                    user.getUsername(), user.getPassword(), authorities);
+        } finally {
+            log.info("Finished method loadUserByUsername");
+        }
     }
 
     @Override
     public User saveUser(User user) {
-        log.info("Saving new user {} to the database", user.getName());
-        user.setPassword(passwordEncoder.encode(user.getPassword()));
-        return userRepo.save(user);
+        log.info("Starting method saveUser");
+        try {
+            if (user == null
+                    || !StringUtils.hasText(user.getName())
+                    || !StringUtils.hasText(user.getUsername())
+                    || !StringUtils.hasText(user.getPassword())) {
+                throw new InvalidRequestException("Name, username, and password are required");
+            }
+            if (user.getRoles() == null) {
+                user.setRoles(new ArrayList<>());
+            }
+            if (user.getRoles().stream()
+                    .anyMatch(role -> role == null || !StringUtils.hasText(role.getName()))) {
+                throw new InvalidRequestException("Each role must have a name");
+            }
+            if (userRepo.existsByUsername(user.getUsername())) {
+                throw new DuplicateUserException();
+            }
+            user.setPassword(passwordEncoder.encode(user.getPassword()));
+            log.debug("Calling UserRepo.save");
+            User savedUser = userRepo.save(user);
+            log.debug("UserRepo.save completed");
+            log.info("User saved successfully");
+            return savedUser;
+        } finally {
+            log.info("Finished method saveUser");
+        }
     }
 
     @Override
     public Role saveRole(Role role) {
-        log.info("Saving new role {} to the database", role.getName());
-        Role existingRole = roleRepo.findByName(role.getName());
-        if (existingRole != null) {
-            return existingRole;
+        log.info("Starting method saveRole");
+        try {
+            if (role == null || !StringUtils.hasText(role.getName())) {
+                throw new InvalidRequestException("Role name is required");
+            }
+            log.debug("Calling RoleRepo.findByName");
+            Role existingRole = roleRepo.findByName(role.getName());
+            log.debug("RoleRepo.findByName completed");
+            if (existingRole != null) {
+                log.info("Role already exists");
+                return existingRole;
+            }
+            log.debug("Calling RoleRepo.save");
+            Role savedRole = roleRepo.save(role);
+            log.debug("RoleRepo.save completed");
+            log.info("Role saved successfully");
+            return savedRole;
+        } finally {
+            log.info("Finished method saveRole");
         }
-        return roleRepo.save(role);
     }
 
     @Override
     public void addRoleToUser(String username, String roleName) {
-        log.info("Adding role {} to the user {}", roleName, username);
-        User user = userRepo.findByUsername(username);
-        if (user == null) {
-            throw new IllegalArgumentException("User not found: " + username);
-        }
-        Role roleToAdd = roleRepo.findByName(roleName);
-        if (roleToAdd == null) {
-            throw new IllegalArgumentException("Role not found: " + roleName);
-        }
-        boolean alreadyAssigned = user.getRoles().stream()
-                .anyMatch(role -> role.getName().equals(roleName));
-        if (!alreadyAssigned) {
-            user.getRoles().add(roleToAdd);
-            userRepo.save(user);
+        log.info("Starting method addRoleToUser");
+        try {
+            if (!StringUtils.hasText(username) || !StringUtils.hasText(roleName)) {
+                throw new InvalidRequestException("Username and role name are required");
+            }
+            log.debug("Calling UserRepo.findByUsername");
+            User user = userRepo.findByUsername(username);
+            log.debug("UserRepo.findByUsername completed");
+            if (user == null) {
+                throw new UserNotFoundException(username);
+            }
+            validateStoredRoles(user);
+            log.debug("Calling RoleRepo.findByName");
+            Role roleToAdd = roleRepo.findByName(roleName);
+            log.debug("RoleRepo.findByName completed");
+            if (roleToAdd == null) {
+                throw new RoleNotFoundException(roleName);
+            }
+            boolean alreadyAssigned = user.getRoles().stream()
+                    .anyMatch(role -> role.getName().equals(roleName));
+            if (!alreadyAssigned) {
+                user.getRoles().add(roleToAdd);
+                log.debug("Calling UserRepo.save");
+                userRepo.save(user);
+                log.debug("UserRepo.save completed");
+                log.info("Role assigned to user successfully");
+            } else {
+                log.info("Role is already assigned to user");
+            }
+        } finally {
+            log.info("Finished method addRoleToUser");
         }
     }
 
     @Override
     public User getUser(String username) {
-        log.info("Fetching user {}", username);
-        return userRepo.findByUsername(username);
+        log.info("Starting method getUser");
+        try {
+            if (!StringUtils.hasText(username)) {
+                throw new InvalidRequestException("Username is required");
+            }
+            log.debug("Calling UserRepo.findByUsername");
+            User user = userRepo.findByUsername(username);
+            log.debug("UserRepo.findByUsername completed");
+            if (user == null) {
+                throw new UserNotFoundException(username);
+            }
+            validateStoredRoles(user);
+            return user;
+        } finally {
+            log.info("Finished method getUser");
+        }
+    }
+
+    @Override
+    public boolean userExists(String username) {
+        if (!StringUtils.hasText(username)) {
+            throw new InvalidRequestException("Username is required");
+        }
+        log.debug("Checking whether user exists");
+        return userRepo.existsByUsername(username);
+    }
+
+    private void validateStoredRoles(User user) {
+        if (user.getRoles() == null
+                || user.getRoles().stream().anyMatch(role -> role == null || !StringUtils.hasText(role.getName()))) {
+            throw new InvalidUserStateException();
+        }
     }
 
     @Override
     public List<User> getUsers() {
-        log.info("Fetching all users");
-        return userRepo.findAll();
+        log.info("Starting method getUsers");
+        try {
+            log.debug("Calling UserRepo.findAll");
+            List<User> users = userRepo.findAll();
+            log.debug("UserRepo.findAll completed");
+            return users;
+        } finally {
+            log.info("Finished method getUsers");
+        }
     }
 
 }
