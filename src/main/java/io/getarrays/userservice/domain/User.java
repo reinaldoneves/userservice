@@ -1,5 +1,6 @@
 package io.getarrays.userservice.domain;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -29,6 +30,7 @@ public class User {
     private String name;
     @NotBlank(message = "must not be blank")
     private String username;
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     @NotBlank(message = "must not be blank")
     private String password;
     @DBRef

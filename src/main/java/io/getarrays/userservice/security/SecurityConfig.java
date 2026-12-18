@@ -41,8 +41,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/api/login/**", "/api/token/refresh/**").permitAll()
                         .requestMatchers(GET, "/api/sample").authenticated()
+                        .requestMatchers(GET, "/api/users").hasAnyAuthority("ROLE_USER")
                         .requestMatchers(GET, "/api/user/**").hasAnyAuthority("ROLE_USER")
-                        .requestMatchers(POST, "/api/user/save/**").hasAnyAuthority("ROLE_ADMIN")
+                        .requestMatchers(POST, "/api/user/save/**")
+                        .hasAnyAuthority("ROLE_ADMIN", "ROLE_SUPER_ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptionHandling -> exceptionHandling
                         .authenticationEntryPoint(securityExceptionHandler)

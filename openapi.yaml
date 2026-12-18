@@ -104,10 +104,8 @@ paths:
       operationId: listUsers
       summary: Listar usuários
       description: |
-        Requer um access token válido. A configuração atual exige apenas
-        autenticação neste caminho; a regra `ROLE_USER` está configurada para
-        `/api/user/**` (singular), que não corresponde a esta rota. A resposta
-        serializa entidades `User`, incluindo o campo `password` codificado.
+        Requer um access token válido com a autoridade `ROLE_USER`. O campo
+        `password` nunca é incluído nas respostas.
       security:
         - bearerAuth: []
       responses:
@@ -121,6 +119,8 @@ paths:
                   $ref: '#/components/schemas/User'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
         '503':
@@ -197,7 +197,8 @@ paths:
       operationId: createUser
       summary: Criar usuário
       description: |
-        Requer um access token com a autoridade `ROLE_ADMIN`. A senha é
+        Requer um access token com a autoridade `ROLE_ADMIN` ou
+        `ROLE_SUPER_ADMIN`. A senha é
         codificada antes de ser armazenada. A resposta atual serializa a
         entidade `User`, incluindo o campo `password` codificado.
         Os campos são validados pelo serviço (`name`, `username` e `password`
@@ -404,10 +405,8 @@ components:
           type: string
         password:
           type: string
-          description: |
-            A implementação atual serializa este campo na resposta. Para usuários
-            criados por este endpoint, contém o valor codificado; clientes não
-            devem armazená-lo nem utilizá-lo.
+          writeOnly: true
+          description: Enviado apenas em requisições e nunca incluído nas respostas.
         roles:
           type: [array, 'null']
           items:
@@ -558,7 +557,7 @@ components:
                 path: /api/users
 
     Forbidden:
-      description: Access token válido, mas sem a autoridade exigida (`ROLE_ADMIN`).
+      description: Access token válido, mas sem a autoridade exigida pelo endpoint.
       content:
         application/json:
           schema:

@@ -164,13 +164,13 @@ The detailed request and response contract, including error codes, is in [`opena
 | `POST` | `/api/login` | Public | Authenticate with form fields and issue tokens |
 | `GET` | `/api/token/refresh` | Refresh token required by controller | Issue a new access token |
 | `GET` | `/api/sample` | Valid access token | Return the authenticated subject and token authorities |
-| `GET` | `/api/users` | Any authenticated user | List users |
-| `POST` | `/api/user/save` | `ROLE_ADMIN` | Create or save a user |
+| `GET` | `/api/users` | `ROLE_USER` | List users |
+| `POST` | `/api/user/save` | `ROLE_ADMIN` or `ROLE_SUPER_ADMIN` | Create or save a user |
 | `POST` | `/api/role/save` | Any authenticated user | Create a role or return the existing role with the same name |
 | `POST` | `/api/form/addtouser` | Any authenticated user | Assign a role to a user |
 | `GET` | `/actuator/health` | Any authenticated user under the current security chain | Report application health |
 
-The current `GET /api/user/**` rule requires `ROLE_USER`, but `/api/users` is plural and does not match that rule; it falls through to the general authenticated rule. Role creation and role assignment also currently require authentication only, not `ROLE_ADMIN`.
+The `GET /api/users` endpoint requires `ROLE_USER`. Role creation and role assignment currently require authentication only, not `ROLE_ADMIN`.
 
 ### Sample token check
 
