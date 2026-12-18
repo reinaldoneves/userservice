@@ -12,6 +12,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import io.getarrays.userservice.service.UserServiceImpl;
 
+import java.util.Date;
+
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -52,5 +54,19 @@ class UserserviceApplicationTests {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.username").value("pixinguinha"))
 				.andExpect(jsonPath("$.authorities[0]").value("ROLE_SUPER_ADMIN"));
+	}
+
+	@Test
+	void expiredAccessTokenReturnsStructuredUnauthorizedResponse() throws Exception {
+		String expiredToken = JWT.create()
+				.withSubject("pixinguinha")
+				.withClaim("roles", java.util.List.of("ROLE_SUPER_ADMIN"))
+				.withExpiresAt(new Date(System.currentTimeMillis() - 1_000))
+				.sign(Algorithm.HMAC256("secret".getBytes()));
+
+		mockMvc.perform(get("/api/sample").header(AUTHORIZATION, "Bearer " + expiredToken))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.code").value("INVALID_ACCESS_TOKEN"))
+				.andExpect(jsonPath("$.timestamp").exists());
 	}
 }

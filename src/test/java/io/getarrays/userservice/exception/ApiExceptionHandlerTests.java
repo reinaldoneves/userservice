@@ -6,6 +6,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import java.util.Objects;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ApiExceptionHandlerTests {
@@ -20,7 +22,8 @@ class ApiExceptionHandlerTests {
                 new UserNotFoundException("missing"), request);
 
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
-        assertEquals("USER_NOT_FOUND", response.getBody().code());
+        ApiErrorResponse body = Objects.requireNonNull(response.getBody(), "Expected an error response body");
+        assertEquals("USER_NOT_FOUND", body.code());
     }
 
     @Test
@@ -31,8 +34,9 @@ class ApiExceptionHandlerTests {
                 new IllegalStateException("internal detail"), request);
 
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
-        assertEquals("INTERNAL_SERVER_ERROR", response.getBody().code());
-        assertEquals("An unexpected error occurred", response.getBody().message());
+        ApiErrorResponse body = Objects.requireNonNull(response.getBody(), "Expected an error response body");
+        assertEquals("INTERNAL_SERVER_ERROR", body.code());
+        assertEquals("An unexpected error occurred", body.message());
     }
 
     private HttpServletRequest request(String requestUri) {

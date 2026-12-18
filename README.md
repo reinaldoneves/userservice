@@ -1,251 +1,259 @@
 # User Service API
 
-A REST API for user management and authentication built with Java, Spring Boot, Spring Security, JWT, and MongoDB.
+A REST API for user management and authentication built with Java 17, Spring Boot, Spring Security, JWT, and MongoDB.
 
-This project implements a user and role management service with stateless authentication, password encryption, role-based access control, and JWT token generation and validation.
+The service provides stateless authentication, role assignment, BCrypt password encoding, a protected sample endpoint, and an Actuator health endpoint. The OpenAPI 3.1 contract is available in [`openapi.yaml`](./openapi.yaml). A Swagger UI dependency is not currently configured.
 
 ## Features
 
-- User registration and persistence
-- Role creation and management
-- Assign roles to users
-- Authentication using username and password
-- JWT access token generation
-- Refresh token endpoint
-- Stateless authentication with Spring Security
-- Password encryption using BCrypt
-- Role-based authorization
-- MongoDB persistence using Spring Data MongoDB
+- User and role persistence with Spring Data MongoDB.
+- Login with form-encoded username and password.
+- JWT access and refresh token generation and validation.
+- Stateless Spring Security filters and authority-based authorization.
+- BCrypt password encoding for newly-created users.
+- Startup seeding of demo users and roles by `UserDataBuilder`.
+- Standardized JSON errors for most API and security failures.
+- Spring Boot Actuator health endpoint.
+- Spring Boot DevTools for development-time application restarts after classpath changes.
 
-## Tech Stack
+## Technology
 
 | Technology | Purpose |
 |---|---|
-| Java 17 | Programming language |
-| Spring Boot 3.5 | Application framework |
+| Java 17 | Runtime and language |
+| Spring Boot 3.5.8 | Application framework |
 | Spring Security | Authentication and authorization |
-| Spring Data MongoDB | Document persistence |
-| MongoDB | Document database |
-| JWT (Auth0 Java JWT) | Token generation and validation |
-| Maven | Dependency management and build |
+| Spring Data MongoDB | MongoDB persistence |
+| Auth0 Java JWT | JWT creation and verification |
+| Spring Boot Actuator | Application health endpoint |
+| Spring Boot DevTools | Development-time restart |
+| Maven Wrapper | Build and dependency management |
 | Lombok | Boilerplate reduction |
 
-## Architecture
-
-The application is organized into separate components responsible for API endpoints, business logic, persistence, authentication, and authorization.
+## Project layout
 
 ```text
 src/main/java/io/getarrays/userservice
-├── domain
-│   ├── User.java
-│   ├── Role.java
-│   └── RoleToUserForm.java
-├── filter
-│   ├── CustomAuthenticationFilter.java
-│   └── CustomAuthorizationFilter.java
-├── repo
-│   ├── UserRepo.java
-│   └── RoleRepo.java
-├── resources
-│   └── UserResource.java
-├── security
-│   └── SecurityConfig.java
-└── service
-    ├── UserService.java
-    └── UserServiceImpl.java
+├── domain/       User, Role, and role-assignment request models
+├── exception/    API error models, application exceptions, and REST advice
+├── filter/       JWT authentication and authorization filters
+├── repo/         Spring Data MongoDB repositories
+├── resources/    REST controllers and sample response
+├── security/     Security filter chain and security error handlers
+├── service/      User and role business logic
+└── utils/        Startup demo data builder
 ```
 
-### Main Components
-
-- **Resources:** REST endpoints for user and role operations.
-- **Services:** Business logic for user persistence, role management, and authentication.
-- **Repositories:** Database access using Spring Data MongoDB.
-- **Domain:** User and role documents.
-- **Security:** Spring Security configuration and custom authentication and authorization filters.
-
-## API Endpoints
-
-Base path: `/api`
-
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/api/login` | Authenticate a user and generate JWT tokens |
-| GET | `/api/users` | Retrieve the list of users |
-| POST | `/api/user/save` | Create a user |
-| POST | `/api/role/save` | Create a role |
-| POST | `/api/form/addtouser` | Assign a role to a user |
-| GET | `/api/token/refresh` | Generate a new access token using a refresh token |
-
-## Authentication Flow
-
-1. The client submits username and password to the login endpoint.
-2. Spring Security authenticates the credentials using the configured `UserDetailsService` and BCrypt password encoder.
-3. Upon successful authentication, the application generates an access token and a refresh token.
-4. The client includes the access token in subsequent requests using the `Authorization` header.
-5. The custom authorization filter validates the JWT and extracts the user's authorities.
-6. The refresh endpoint validates the refresh token and issues a new access token.
-
-### Token Response
-
-Successful authentication returns JSON containing the access and refresh tokens:
-
-```json
-{
-  "access_token": "eyJ...",
-  "refresh_token": "eyJ..."
-}
-```
-
-### Authenticated Requests
-
-Include the access token in the request header:
-
-```http
-Authorization: Bearer <access_token>
-```
-
-## Getting Started
-
-### Prerequisites
+## Requirements and configuration
 
 - Java 17
-- Maven (or Maven Wrapper)
-- MongoDB Atlas or a reachable MongoDB instance
+- MongoDB reachable by the application
 
-### Database Setup
+The application selects the `local` profile by default. MongoDB connection properties are read from `spring.data.mongodb.uri` and `spring.data.mongodb.database` in `src/main/resources/application.properties`.
 
-Set the `MONGODB_URI` environment variable to your MongoDB connection URI. The application uses the `userservice` database. Keep credentials out of source control and URL-encode special characters in the URI password.
+For a local, untracked configuration, place `application-local.properties` in the project root and set:
 
-**Windows PowerShell**
+```properties
+spring.data.mongodb.uri=mongodb://localhost:27017
+spring.data.mongodb.database=userservice
+```
+
+Alternatively, provide `MONGODB_URI`, which is referenced by the default properties file.
+
+**PowerShell**
 
 ```powershell
-$env:MONGODB_URI = "mongodb+srv://<username>:<password>@<cluster>/?retryWrites=true&w=majority"
+$env:MONGODB_URI = "mongodb://localhost:27017"
 .\mvnw.cmd spring-boot:run
 ```
 
 **Linux / macOS**
 
 ```bash
-export MONGODB_URI='mongodb+srv://<username>:<password>@<cluster>/?retryWrites=true&w=majority'
+export MONGODB_URI='mongodb://localhost:27017'
 ./mvnw spring-boot:run
 ```
 
-### Running the Application
+Do not commit database credentials or connection strings containing secrets.
 
-Clone the repository:
+## Run and test
+
+Start the application from the project root:
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+Run the test suite and package the application:
+
+```powershell
+.\mvnw.cmd clean install
+```
+
+The default base URL is `http://localhost:8080`.
+
+Spring Boot DevTools is included in the Maven project with runtime scope. During development, it restarts the application after compiled classpath changes; it does not compile source code by itself. Ensure the IDE or Maven recompiles changed files. Actuator does not provide code live reload.
+
+## Startup demo data
+
+`UserDataBuilder` creates these roles when the application starts:
+
+- `ROLE_USER`
+- `ROLE_MANAGER`
+- `ROLE_ADMIN`
+- `ROLE_SUPER_ADMIN`
+
+It also creates the following demo accounts if they do not already exist. The demo password is `123456`.
+
+| Username | Assigned roles |
+|---|---|
+| `pixinguinha` | `ROLE_SUPER_ADMIN` |
+| `moacir_santos` | `ROLE_USER`, `ROLE_MANAGER` |
+| `garoto` | `ROLE_MANAGER` |
+| `baden_powell` | `ROLE_USER`, `ROLE_ADMIN` |
+
+The builder adds missing users and role assignments at startup. Use a disposable development database: the seeded accounts and weak demo password are not suitable for production.
+
+## Authentication
+
+### Login
+
+Send credentials as `application/x-www-form-urlencoded`, not JSON:
 
 ```bash
-git clone https://github.com/reinaldoneves/userservice.git
-cd userservice
+curl --location --request POST 'http://localhost:8080/api/login' \
+  --header 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'username=pixinguinha' \
+  --data-urlencode 'password=123456'
 ```
 
-Run using the Maven Wrapper:
+A successful login returns:
 
-**Linux / macOS**
+```json
+{
+  "access_token": "<JWT>",
+  "refresh_token": "<JWT>"
+}
+```
+
+Use the **access token** for protected operations:
+
+```http
+Authorization: Bearer <access_token>
+```
+
+The current implementation sets both token lifetimes to 10 minutes.
+
+### Refresh
+
+Send the **refresh token** as a Bearer token:
 
 ```bash
-./mvnw spring-boot:run
+curl --location --request GET 'http://localhost:8080/api/token/refresh' \
+  --header 'Authorization: Bearer <refresh_token>'
 ```
 
-**Windows**
+On success, the response contains a new access token and the same refresh token.
 
-```bat
-mvnw.cmd spring-boot:run
+## API endpoints
+
+The detailed request and response contract, including error codes, is in [`openapi.yaml`](./openapi.yaml).
+
+| Method | Path | Authentication / authorization | Description |
+|---|---|---|---|
+| `POST` | `/api/login` | Public | Authenticate with form fields and issue tokens |
+| `GET` | `/api/token/refresh` | Refresh token required by controller | Issue a new access token |
+| `GET` | `/api/sample` | Valid access token | Return the authenticated subject and token authorities |
+| `GET` | `/api/users` | Any authenticated user | List users |
+| `POST` | `/api/user/save` | `ROLE_ADMIN` | Create or save a user |
+| `POST` | `/api/role/save` | Any authenticated user | Create a role or return the existing role with the same name |
+| `POST` | `/api/form/addtouser` | Any authenticated user | Assign a role to a user |
+| `GET` | `/actuator/health` | Any authenticated user under the current security chain | Report application health |
+
+The current `GET /api/user/**` rule requires `ROLE_USER`, but `/api/users` is plural and does not match that rule; it falls through to the general authenticated rule. Role creation and role assignment also currently require authentication only, not `ROLE_ADMIN`.
+
+### Sample token check
+
+```bash
+curl --location --request GET 'http://localhost:8080/api/sample' \
+  --header 'Authorization: Bearer <access_token>' \
+  --header 'Accept: application/json'
 ```
 
-The application will start on the default Spring Boot port:
-
-```text
-http://localhost:8080
-```
-
-## Example Requests
-
-### Create a User
-
-```http
-POST /api/user/save
-Content-Type: application/json
-```
+Example response:
 
 ```json
 {
-  "name": "John Doe",
-  "username": "john",
-  "password": "change-me"
+  "message": "Authenticated request",
+  "username": "pixinguinha",
+  "authorities": ["ROLE_SUPER_ADMIN"]
 }
 ```
 
-### Create a Role
+### Create a user
 
-```http
-POST /api/role/save
-Content-Type: application/json
+```bash
+curl --location --request POST 'http://localhost:8080/api/user/save' \
+  --header 'Authorization: Bearer <admin_access_token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "name": "John Doe",
+    "username": "john",
+    "password": "change-me"
+  }'
 ```
+
+The service encodes the password before persistence. **Current limitation:** the response serializes the `User` entity, including its encoded `password` property. Do not expose this endpoint outside a trusted development environment until responses use a DTO that excludes the password.
+
+## Errors
+
+Most API and security errors use this JSON shape:
 
 ```json
 {
-  "name": "ROLE_USER"
+  "timestamp": "2026-12-18T12:00:00Z",
+  "status": 401,
+  "error": "Unauthorized",
+  "code": "AUTHENTICATION_REQUIRED",
+  "message": "Authentication is required",
+  "path": "/api/sample"
 }
 ```
 
-### Assign a Role to a User
+Common statuses include:
 
-```http
-POST /api/form/addtouser
-Content-Type: application/json
+| Status | Example codes | Meaning |
+|---|---|---|
+| `400` | `MISSING_CREDENTIALS`, `INVALID_REQUEST`, `MALFORMED_REQUEST`, `INVALID_PARAMETER` | Invalid or incomplete request |
+| `401` | `INVALID_CREDENTIALS`, `AUTHENTICATION_REQUIRED`, `INVALID_ACCESS_TOKEN` | Authentication is missing or invalid |
+| `403` | `ACCESS_DENIED` | Authenticated request lacks a required authority |
+| `404` | `USER_NOT_FOUND`, `ROLE_NOT_FOUND`, `ENDPOINT_NOT_FOUND` | Referenced entity or route does not exist |
+| `409` | `USER_ALREADY_EXISTS`, `RESOURCE_ALREADY_EXISTS` | Duplicate resource |
+| `500` | `INTERNAL_SERVER_ERROR`, `TOKEN_GENERATION_FAILED`, `INVALID_USER_STATE` | Unexpected or internal failure |
+| `503` | `DATABASE_UNAVAILABLE`, `AUTHENTICATION_SERVICE_UNAVAILABLE` | Database or authentication dependency unavailable |
+
+**Refresh endpoint exception:** the current controller catches all exceptions while processing a supplied refresh token and returns `403` with a legacy `{"error_message":"..."}` body and an `error` response header. If the Authorization header is missing, it currently throws a generic exception that is returned as `500`. These responses are documented separately in the OpenAPI contract and should be standardized in a future change.
+
+## Actuator and API documentation
+
+With the current default Actuator configuration, the health endpoint is available at `/actuator/health`. Only the standard health endpoint is exposed unless management properties are changed. The application's current security chain requires an access token for this path.
+
+```bash
+curl --location --request GET 'http://localhost:8080/actuator/health' \
+  --header 'Authorization: Bearer <access_token>'
 ```
 
-```json
-{
-  "username": "john",
-  "roleName": "ROLE_USER"
-}
-```
+The OpenAPI 3.1 contract is maintained in [`openapi.yaml`](./openapi.yaml) and can be opened in Swagger Editor or imported into API clients. Springdoc / Swagger UI is not a project dependency, so `/swagger-ui` is not currently provided by the application.
 
-### Authenticate
+## Security notes
 
-```http
-POST /api/login
-```
+This project is educational and is **not production-ready**:
 
-Submit the `username` and `password` parameters to authenticate and receive JWT tokens.
+- The JWT HMAC signing secret is hardcoded in the authentication and authorization filters.
+- Demo users are created with the weak password `123456`.
+- The refresh endpoint has legacy error behavior described above.
+- User responses currently include the encoded password field.
+- Role creation and role assignment are available to any authenticated user.
+- `/api/users` currently requires authentication but no specific role.
 
-### Refresh Token
-
-```http
-GET /api/token/refresh
-Authorization: Bearer <refresh_token>
-```
-
-Returns a new access token and the existing refresh token.
-
-## Security
-
-The project demonstrates several Spring Security concepts:
-
-- Stateless authentication
-- Custom authentication filter
-- Custom JWT authorization filter
-- BCrypt password hashing
-- Role-based access control
-- JWT claims for user authorities
-
-**This project is intended for educational and demonstration purposes. It is not production-ready.**
-
-The current implementation uses hardcoded JWT signing secrets and simplified token handling. Additional security measures are required before production use, including externalized secrets, stronger token lifecycle management, improved exception handling, validation, and security testing.
-
-## Background
-
-This project was developed as a practical exercise in backend development using the Spring ecosystem, exploring authentication, authorization, user management, JWT, and relational persistence.
-
-## License
-
-See the repository for licensing information.
-
-Assalamu'alaikum Nelson
-
-<h3>warning!</h3>
-[TODO]
-    Do refactor on the code to make it more readable. 
-    Write Unit Tests Treat the exceptions more elegantly
+Before production use, externalize signing secrets, protect management endpoints, use response DTOs, tighten role policies, define a secure token lifecycle, and review the demo data initializer.

@@ -10,9 +10,9 @@ info:
     atual de 10 minutos. Use o access token como Bearer nas operações
     autenticadas e o refresh token como Bearer em `/api/token/refresh`.
 
-    As respostas de erro da API usam `ApiError`. Rotas inexistentes retornam
-    `404` com código `ENDPOINT_NOT_FOUND`. Erros inesperados retornam um
-    `500` genérico; detalhes internos são registrados somente nos logs.
+    A maioria dos erros usa `ApiError`. A renovação de token ainda tem
+    tratamento legado: token inválido resulta em `403` com `error_message`,
+    enquanto ausência do header resulta em `500` genérico.
 servers:
   - url: http://localhost:8080
     description: Execução local
@@ -20,6 +20,7 @@ tags:
   - name: Autenticação
   - name: Usuários
   - name: Roles
+  - name: Monitoramento
 paths:
   /api/login:
     post:
@@ -35,7 +36,6 @@ paths:
           application/x-www-form-urlencoded:
             schema:
               type: object
-              additionalProperties: false
               required: [username, password]
               properties:
                 username:
@@ -58,6 +58,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
+        default:
+          $ref: '#/components/responses/OtherMappedErrors'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
 
@@ -70,6 +72,9 @@ paths:
         Envie o refresh token no header `Authorization: Bearer`. A operação
         devolve um access token novo e o mesmo refresh token recebido. Embora
         o filtro de segurança permita a rota, o controller exige esse header.
+        Nesta operação, erros ao processar o token são retornados pelo handler
+        legado como `403` com `error_message`; header ausente resulta em `500`
+        com o formato `ApiError`.
       security:
         - bearerAuth: []
       responses:
@@ -79,12 +84,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TokenPair'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Refresh token inválido ou falha durante a renovação (formato legado).
+          headers:
+            error:
+              description: Mensagem da exceção (pode conter detalhes internos).
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegacyRefreshError'
         '500':
           $ref: '#/components/responses/InternalServerError'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
 
   /api/users:
     get:
@@ -94,7 +106,8 @@ paths:
       description: |
         Requer um access token válido. A configuração atual exige apenas
         autenticação neste caminho; a regra `ROLE_USER` está configurada para
-        `/api/user/**` (singular), que não corresponde a esta rota.
+        `/api/user/**` (singular), que não corresponde a esta rota. A resposta
+        serializa entidades `User`, incluindo o campo `password` codificado.
       security:
         - bearerAuth: []
       responses:
@@ -112,6 +125,8 @@ paths:
           $ref: '#/components/responses/InternalServerError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+        default:
+          $ref: '#/components/responses/OtherMappedErrors'
 
   /api/sample:
     get:
@@ -136,6 +151,45 @@ paths:
                 authorities: [ROLE_SUPER_ADMIN]
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        default:
+          $ref: '#/components/responses/OtherMappedErrors'
+
+  /actuator/health:
+    get:
+      tags: [Monitoramento]
+      operationId: actuatorHealth
+      summary: Consultar saúde da aplicação
+      description: |
+        Endpoint padrão do Spring Boot Actuator. Com a configuração padrão do
+        projeto, apenas `health` é exposto via HTTP. A cadeia de segurança da
+        aplicação atual exige um access token também para este caminho.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Aplicação saudável (ou status desconhecido).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActuatorHealth'
+              example:
+                status: UP
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        default:
+          $ref: '#/components/responses/OtherMappedErrors'
+        '503':
+          description: Aplicação ou dependência indisponível.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActuatorHealth'
+              example:
+                status: DOWN
 
   /api/user/save:
     post:
@@ -146,6 +200,9 @@ paths:
         Requer um access token com a autoridade `ROLE_ADMIN`. A senha é
         codificada antes de ser armazenada. A resposta atual serializa a
         entidade `User`, incluindo o campo `password` codificado.
+        Os campos são validados pelo serviço (`name`, `username` e `password`
+        não podem estar em branco); não há validação Bean Validation ativada
+        neste controller.
         Se `id` corresponder a um documento existente, `MongoRepository.save`
         pode atualizá-lo; a operação ainda responde com status `201`.
       security:
@@ -181,6 +238,8 @@ paths:
           $ref: '#/components/responses/InternalServerError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+        default:
+          $ref: '#/components/responses/OtherMappedErrors'
 
   /api/role/save:
     post:
@@ -224,6 +283,8 @@ paths:
           $ref: '#/components/responses/InternalServerError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+        default:
+          $ref: '#/components/responses/OtherMappedErrors'
 
   /api/form/addtouser:
     post:
@@ -255,6 +316,8 @@ paths:
           $ref: '#/components/responses/InternalServerError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+        default:
+          $ref: '#/components/responses/OtherMappedErrors'
 
 components:
   securitySchemes:
@@ -288,6 +351,22 @@ components:
           type: array
           items:
             type: string
+
+    ActuatorHealth:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [UP, DOWN, OUT_OF_SERVICE, UNKNOWN]
+
+    LegacyRefreshError:
+      type: object
+      required: [error_message]
+      properties:
+        error_message:
+          type: string
+          description: Mensagem da exceção, retornada diretamente pelo handler legado.
 
     UserInput:
       type: object
@@ -379,11 +458,8 @@ components:
             - AUTHENTICATION_REQUIRED
             - INVALID_ACCESS_TOKEN
             - ACCESS_DENIED
-            - MISSING_REFRESH_TOKEN
-            - INVALID_REFRESH_TOKEN
             - INVALID_REQUEST
             - MALFORMED_REQUEST
-            - VALIDATION_FAILED
             - INVALID_PARAMETER
             - USER_NOT_FOUND
             - ROLE_NOT_FOUND
@@ -408,8 +484,8 @@ components:
     BadRequest:
       description: |
         Requisição inválida. Códigos possíveis conforme operação:
-        `MISSING_CREDENTIALS`, `INVALID_REQUEST`, `MALFORMED_REQUEST`,
-        `VALIDATION_FAILED` ou `INVALID_PARAMETER`.
+        `MISSING_CREDENTIALS`, `INVALID_REQUEST`, `MALFORMED_REQUEST`
+        ou `INVALID_PARAMETER`.
       content:
         application/json:
           schema:
@@ -424,15 +500,6 @@ components:
                 code: MISSING_CREDENTIALS
                 message: Username and password are required
                 path: /api/login
-            validationFailed:
-              summary: Campo obrigatório inválido
-              value:
-                timestamp: '2026-12-18T12:00:00Z'
-                status: 400
-                error: Bad Request
-                code: VALIDATION_FAILED
-                message: username must not be blank
-                path: /api/user/save
             malformedRequest:
               summary: Corpo JSON ausente ou malformado
               value:
@@ -456,7 +523,7 @@ components:
       description: |
         Autenticação ausente ou inválida. Códigos possíveis:
         `INVALID_CREDENTIALS`, `AUTHENTICATION_REQUIRED`,
-        `INVALID_ACCESS_TOKEN`, `MISSING_REFRESH_TOKEN` ou `INVALID_REFRESH_TOKEN`.
+        ou `INVALID_ACCESS_TOKEN`.
       content:
         application/json:
           schema:
@@ -489,24 +556,6 @@ components:
                 code: INVALID_ACCESS_TOKEN
                 message: Access token is invalid or expired
                 path: /api/users
-            missingRefreshToken:
-              summary: Header Bearer ausente na renovação
-              value:
-                timestamp: '2026-12-18T12:00:00Z'
-                status: 401
-                error: Unauthorized
-                code: MISSING_REFRESH_TOKEN
-                message: Refresh token is required
-                path: /api/token/refresh
-            invalidRefreshToken:
-              summary: Refresh token inválido ou expirado
-              value:
-                timestamp: '2026-12-18T12:00:00Z'
-                status: 401
-                error: Unauthorized
-                code: INVALID_REFRESH_TOKEN
-                message: Refresh token is invalid or expired
-                path: /api/token/refresh
 
     Forbidden:
       description: Access token válido, mas sem a autoridade exigida (`ROLE_ADMIN`).
@@ -667,3 +716,10 @@ components:
                 code: AUTHENTICATION_SERVICE_UNAVAILABLE
                 message: Authentication service is temporarily unavailable
                 path: /api/login
+
+    OtherMappedErrors:
+      description: Outros erros HTTP tratados pela aplicação, como método ou tipo de conteúdo não suportados.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'

@@ -9,7 +9,6 @@ import io.getarrays.userservice.domain.Role;
 import io.getarrays.userservice.domain.RoleToUserForm;
 import io.getarrays.userservice.domain.User;
 import io.getarrays.userservice.service.UserService;
-import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -35,6 +34,7 @@ import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 public class UserResource {
 
     private final UserService userService;
+    private final ObjectMapper objectMapper;
 
     @GetMapping("/users")
     public ResponseEntity<List<User>> getUsers() {
@@ -90,7 +90,7 @@ public class UserResource {
                 tokens.put("access_token", access_token);
                 tokens.put("refresh_token", refresh_token);
                 response.setContentType(APPLICATION_JSON_VALUE);
-                new ObjectMapper().writeValue(response.getOutputStream(), tokens);
+                objectMapper.writeValue(response.getOutputStream(), tokens);
 
             } catch (Exception exception) {
                 response.setHeader("error", exception.getMessage());
@@ -99,7 +99,7 @@ public class UserResource {
                 Map<String,String> error = new HashMap<>();
                 error.put("error_message", exception.getMessage());
                 response.setContentType(APPLICATION_JSON_VALUE);
-                new ObjectMapper().writeValue(response.getOutputStream(), error);
+                objectMapper.writeValue(response.getOutputStream(), error);
             }
         } else {
             throw new RuntimeException("Refresh token is missing");

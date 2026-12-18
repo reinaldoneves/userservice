@@ -1,5 +1,6 @@
 package io.getarrays.userservice.security;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.getarrays.userservice.filter.CustomAuthenticationFilter;
 import io.getarrays.userservice.filter.CustomAuthorizationFilter;
 import lombok.extern.slf4j.Slf4j;
@@ -25,10 +26,11 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             AuthenticationManager authenticationManager,
-            ApiSecurityExceptionHandler securityExceptionHandler) throws Exception {
+            ApiSecurityExceptionHandler securityExceptionHandler,
+            ObjectMapper objectMapper) throws Exception {
         log.info("Configuring security filter chain");
         CustomAuthenticationFilter customAuthenticationFilter =
-                new CustomAuthenticationFilter(authenticationManager);
+                new CustomAuthenticationFilter(authenticationManager, objectMapper);
 
         customAuthenticationFilter.setFilterProcessesUrl("/api/login");
         log.debug("Authentication filter configured for POST /api/login");
@@ -47,7 +49,9 @@ public class SecurityConfig {
                         .accessDeniedHandler(securityExceptionHandler))
                 .authenticationManager(authenticationManager);
         http.addFilter(customAuthenticationFilter);
-        http.addFilterBefore(new CustomAuthorizationFilter(), UsernamePasswordAuthenticationFilter.class);
+        http.addFilterBefore(
+                new CustomAuthorizationFilter(objectMapper),
+                UsernamePasswordAuthenticationFilter.class);
         SecurityFilterChain securityFilterChain = http.build();
         log.info("Security filter chain configured");
         return securityFilterChain;
