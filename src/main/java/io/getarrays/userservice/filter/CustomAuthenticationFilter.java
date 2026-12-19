@@ -40,12 +40,15 @@ public class CustomAuthenticationFilter extends UsernamePasswordAuthenticationFi
 
     private final AuthenticationManager authenticationManager;
     private final ObjectMapper objectMapper;
+    private final Algorithm jwtAlgorithm;
 
     public CustomAuthenticationFilter(
             AuthenticationManager authenticationManager,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            Algorithm jwtAlgorithm) {
         this.authenticationManager = authenticationManager;
         this.objectMapper = objectMapper;
+        this.jwtAlgorithm = jwtAlgorithm;
     }
 
     @Override
@@ -73,9 +76,6 @@ public class CustomAuthenticationFilter extends UsernamePasswordAuthenticationFi
     protected void successfulAuthentication(HttpServletRequest request, HttpServletResponse response, FilterChain chain, Authentication authentication) throws IOException, ServletException {
         User user = (User) authentication.getPrincipal();
         try {
-            // WARNING: Don't do this in a production environment. Encrypt secret instead.
-            Algorithm algorithm = Algorithm.HMAC256("secret".getBytes());
-
             String accessToken = JWT.create()
                     .withSubject(user.getUsername())
                     .withExpiresAt(new Date(System.currentTimeMillis() + 10 * 60 * 1000))
@@ -83,13 +83,13 @@ public class CustomAuthenticationFilter extends UsernamePasswordAuthenticationFi
                     .withClaim("roles", user.getAuthorities().stream()
                             .map(authority -> authority.getAuthority())
                             .collect(Collectors.toList()))
-                    .sign(algorithm);
+                    .sign(jwtAlgorithm);
 
             String refreshToken = JWT.create()
                     .withSubject(user.getUsername())
                     .withExpiresAt(new Date(System.currentTimeMillis() + 10 * 60 * 1000))
                     .withIssuer(request.getRequestURL().toString())
-                    .sign(algorithm);
+                    .sign(jwtAlgorithm);
 
             Map<String, String> tokens = new HashMap<>();
             tokens.put("access_token", accessToken);

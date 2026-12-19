@@ -243,9 +243,10 @@ paths:
         Requer um access token com a autoridade `ROLE_ADMIN` ou
         `ROLE_SUPER_ADMIN`. A senha é codificada antes de ser armazenada e
         nunca é incluída nas respostas.
-        Os campos são validados pelo serviço (`name`, `username` e `password`
-        não podem estar em branco); não há validação Bean Validation ativada
-        neste controller.
+        `username` deve ter de 3 a 32 caracteres, começar com letra ou número
+        e conter apenas letras ASCII, números, ponto, hífen ou underscore.
+        Também não pode consistir apenas no mesmo caractere repetido. `name`
+        e `password` não podem estar em branco.
         Se `id` corresponder a um documento existente, `MongoRepository.save`
         pode atualizá-lo; a operação ainda responde com status `201`.
       security:
@@ -426,7 +427,9 @@ components:
           minLength: 1
         username:
           type: string
-          minLength: 1
+          minLength: 3
+          maxLength: 32
+          pattern: '^(?!([A-Za-z0-9])\1{2,}$)[A-Za-z0-9][A-Za-z0-9._-]{2,31}$'
         password:
           type: string
           minLength: 1

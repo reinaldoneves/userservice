@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.DBRef;
 import org.springframework.data.mongodb.core.mapping.Document;
@@ -29,6 +30,10 @@ public class User {
     @NotBlank(message = "must not be blank")
     private String name;
     @NotBlank(message = "must not be blank")
+    @Pattern(
+            regexp = "^(?!([A-Za-z0-9])\\1{2,}$)[A-Za-z0-9][A-Za-z0-9._-]{2,31}$",
+            message = "must be 3 to 32 characters using letters, numbers, '.', '_' or '-' "
+                    + "and cannot consist of one repeated character")
     private String username;
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     @NotBlank(message = "must not be blank")

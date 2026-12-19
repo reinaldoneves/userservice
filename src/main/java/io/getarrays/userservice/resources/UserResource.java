@@ -10,6 +10,7 @@ import io.getarrays.userservice.domain.RoleToUserForm;
 import io.getarrays.userservice.domain.User;
 import io.getarrays.userservice.domain.UserUpdateForm;
 import io.getarrays.userservice.service.UserService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -37,6 +38,7 @@ public class UserResource {
 
     private final UserService userService;
     private final ObjectMapper objectMapper;
+    private final Algorithm jwtAlgorithm;
 
     @GetMapping("/users")
     public ResponseEntity<List<User>> getUsers() {
@@ -51,7 +53,7 @@ public class UserResource {
     }
 
     @PostMapping("/user/save")
-    public ResponseEntity<User> saveUser(@RequestBody User user) {
+    public ResponseEntity<User> saveUser(@Valid @RequestBody User user) {
         URI uri = URI.create(ServletUriComponentsBuilder
                 .fromCurrentContextPath()
                 .path("/api/user/save")
@@ -80,8 +82,7 @@ public class UserResource {
         if (authorizationHeader != null && authorizationHeader.startsWith("Bearer ")) {
             try {
                 String refresh_token = authorizationHeader.substring("Bearer ".length());
-                Algorithm algorithm = Algorithm.HMAC256("secret".getBytes());
-                JWTVerifier verifier = JWT.require(algorithm).build();
+                JWTVerifier verifier = JWT.require(jwtAlgorithm).build();
                 DecodedJWT decodedJWT = verifier.verify(refresh_token);
                 String username = decodedJWT.getSubject();
                 User user = userService.getUser(username);
@@ -93,7 +94,7 @@ public class UserResource {
                         .withClaim("roles", user.getRoles().stream()
                                 .map(Role::getName)
                                 .collect(Collectors.toList()))
-                        .sign(algorithm);
+                        .sign(jwtAlgorithm);
 
                 Map<String,String> tokens = new HashMap<>();
                 tokens.put("access_token", access_token);

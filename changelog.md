@@ -18,6 +18,15 @@ Este arquivo registra as mudanças relevantes do projeto. O formato segue
 
 ### Changed
 
+- Rotas sem handler passam a responder `404 ENDPOINT_NOT_FOUND` sem exigir
+  autenticação; handlers MVC existentes exigem autenticação por padrão e
+  regras específicas preservam as permissões de cada recurso.
+- Matchers de autorização limitados aos métodos e caminhos efetivamente usados;
+  o filtro JWT ignora rotas públicas e caminhos sem handler MVC.
+- Segredo de assinatura JWT externo via `JWT_SECRET`, compartilhado pelos
+  filtros e validado para ter pelo menos 32 bytes.
+- `POST /api/user/save` valida `username`: 3–32 caracteres, formato restrito
+  e rejeição de valores compostos por um único caractere repetido.
 - Upgrade da plataforma para Java 25 LTS e Spring Boot 4.2.1, com Springdoc
   OpenAPI 3.3.0 e starters modulares do Spring Boot 4.
 - Migração dos mappers e nós JSON para Jackson 3, mantendo os defaults mais
@@ -37,6 +46,9 @@ Este arquivo registra as mudanças relevantes do projeto. O formato segue
 ### Security
 
 - A listagem de usuários exige uma role autorizada.
+- Rotas MVC novas ficam autenticadas por padrão; rotas inexistentes continuam
+  chegando ao tratamento HTTP 404.
+- O segredo JWT não fica mais codificado no código-fonte.
 - O ID de uma role não pode ser fornecido no endpoint de criação, evitando
   atualizações acidentais de registros existentes por ID.
 - Respostas da API não expõem senhas armazenadas.

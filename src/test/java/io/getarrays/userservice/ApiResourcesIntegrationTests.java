@@ -45,11 +45,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "spring.data.mongodb.uri=mongodb://localhost:27017/userservice")
+@SpringBootTest(properties = {
+        "spring.data.mongodb.uri=mongodb://localhost:27017/userservice",
+        "app.security.jwt.secret=test-only-jwt-secret-not-for-production-1234567890"
+})
 @AutoConfigureMockMvc
 class ApiResourcesIntegrationTests {
 
-    private static final Algorithm JWT_ALGORITHM = Algorithm.HMAC256("secret".getBytes());
+    private static final Algorithm JWT_ALGORITHM =
+            Algorithm.HMAC256("test-only-jwt-secret-not-for-production-1234567890".getBytes());
 
     @Autowired
     private MockMvc mockMvc;
@@ -299,8 +303,6 @@ class ApiResourcesIntegrationTests {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
 
-        when(userService.saveUser(any(User.class)))
-                .thenThrow(new InvalidRequestException("Name, username, and password are required"));
         mockMvc.perform(post("/api/user/save")
                         .header(AUTHORIZATION, adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -308,7 +310,23 @@ class ApiResourcesIntegrationTests {
                                 {"name":" ","username":"qa-user","password":"password"}
                                 """))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+
+        verify(userService, never()).saveUser(any(User.class));
+    }
+
+    @Test
+    void createUserRejectsUsernameMadeOfRepeatedCharacters() throws Exception {
+        mockMvc.perform(post("/api/user/save")
+                        .header(AUTHORIZATION, bearerToken("pixinguinha", "ROLE_SUPER_ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"QA User","username":"aaaaaa","password":"password"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+
+        verify(userService, never()).saveUser(any(User.class));
     }
 
     @Test
@@ -442,6 +460,36 @@ class ApiResourcesIntegrationTests {
                 .andExpect(jsonPath("$.status").value(403))
                 .andExpect(jsonPath("$.timestamp").isNotEmpty())
                 .andExpect(jsonPath("$.path").value("/api/users"));
+    }
+
+    @Test
+    void unknownEndpointsReturnNotFoundInsteadOfAuthenticationErrors() throws Exception {
+        mockMvc.perform(get("/logins"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ENDPOINT_NOT_FOUND"));
+
+        mockMvc.perform(get("/logins").header(AUTHORIZATION, "Bearer invalid-token"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ENDPOINT_NOT_FOUND"));
+
+        mockMvc.perform(post("/logins")
+                        .contentType(APPLICATION_FORM_URLENCODED)
+                        .param("username", "qa-user")
+                        .param("password", "password"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ENDPOINT_NOT_FOUND"));
+    }
+
+    @Test
+    void unmappedMvcEndpointsRequireAuthenticationByDefault() throws Exception {
+        mockMvc.perform(get("/test/security-default"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
+
+        mockMvc.perform(get("/test/security-default")
+                        .header(AUTHORIZATION, bearerToken("qa-user", "ROLE_USER")))
+                .andExpect(status().isOk())
+                .andExpect(content().string("authenticated"));
     }
 
     @Test
