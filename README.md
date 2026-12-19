@@ -1,6 +1,6 @@
 # User Service API
 
-A REST API for user management and authentication built with Java 17, Spring Boot, Spring Security, JWT, and MongoDB.
+A REST API for user management and authentication built with Java 25, Spring Boot, Spring Security, JWT, and MongoDB.
 
 The service provides stateless authentication, role assignment, BCrypt password encoding, a protected sample endpoint, and an Actuator health endpoint. The OpenAPI 3.1 contract is available in [`openapi.yaml`](./openapi.yaml) and interactive Swagger UI is served at `/swagger-ui/index.html`.
 
@@ -20,8 +20,8 @@ The service provides stateless authentication, role assignment, BCrypt password 
 
 | Technology | Purpose |
 |---|---|
-| Java 17 | Runtime and language |
-| Spring Boot 3.5.8 | Application framework |
+| Java 25 LTS | Runtime and language |
+| Spring Boot 4.2.1 | Application framework |
 | Spring Security | Authentication and authorization |
 | Spring Data MongoDB | MongoDB persistence |
 | Auth0 Java JWT | JWT creation and verification |
@@ -46,35 +46,40 @@ src/main/java/io/getarrays/userservice
 
 ## Requirements and configuration
 
-- Java 17
+- Java 25 LTS
 - MongoDB reachable by the application
 
-The application selects the `local` profile by default. MongoDB connection properties are read from `spring.data.mongodb.uri` and `spring.data.mongodb.database` in `src/main/resources/application.properties`.
+The application selects the `local` profile by default. MongoDB connection properties are read from `spring.data.mongodb.uri` and `spring.data.mongodb.database`. JWT signing requires `JWT_SECRET` (at least 32 bytes); do not reuse the MongoDB password as the JWT secret.
 
 For a local, untracked configuration, place `application-local.properties` in the project root and set:
 
 ```properties
-spring.data.mongodb.uri=mongodb://localhost:27017
+spring.data.mongodb.uri=${MONGODB_URI}
 spring.data.mongodb.database=userservice
+app.security.jwt.secret=${JWT_SECRET}
 ```
 
-Alternatively, provide `MONGODB_URI`, which is referenced by the default properties file.
+Set `MONGODB_URI` to the Atlas connection string and keep both it and `JWT_SECRET` out of tracked files.
 
 **PowerShell**
 
 ```powershell
-$env:MONGODB_URI = "mongodb://localhost:27017"
+$secretBytes = New-Object byte[] 32
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($secretBytes)
+$env:JWT_SECRET = [Convert]::ToBase64String($secretBytes)
+$rng.Dispose()
 .\mvnw.cmd spring-boot:run
 ```
 
 **Linux / macOS**
 
 ```bash
-export MONGODB_URI='mongodb://localhost:27017'
+export JWT_SECRET="$(openssl rand -base64 32)"
 ./mvnw spring-boot:run
 ```
 
-Do not commit database credentials or connection strings containing secrets.
+These commands generate a fresh JWT secret for the current terminal session; restarting with a different secret invalidates previously issued tokens. Do not commit database credentials, connection strings, or JWT secrets.
 
 ## Run and test
 

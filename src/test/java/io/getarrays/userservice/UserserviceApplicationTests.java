@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 import com.mongodb.client.MongoClient;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -30,9 +30,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "spring.data.mongodb.uri=mongodb://localhost:27017/userservice")
+@SpringBootTest(properties = {
+		"spring.data.mongodb.uri=mongodb://localhost:27017/userservice",
+		"app.security.jwt.secret=test-only-jwt-secret-not-for-production-1234567890"
+})
 @AutoConfigureMockMvc
 class UserserviceApplicationTests {
+
+	private static final Algorithm JWT_ALGORITHM =
+			Algorithm.HMAC256("test-only-jwt-secret-not-for-production-1234567890".getBytes());
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -59,7 +65,7 @@ class UserserviceApplicationTests {
 		String token = JWT.create()
 				.withSubject("pixinguinha")
 				.withClaim("roles", java.util.List.of("ROLE_SUPER_ADMIN"))
-				.sign(Algorithm.HMAC256("secret".getBytes()));
+				.sign(JWT_ALGORITHM);
 
 		mockMvc.perform(get("/api/sample").header(AUTHORIZATION, "Bearer " + token))
 				.andExpect(status().isOk())
@@ -81,7 +87,7 @@ class UserserviceApplicationTests {
 		String token = JWT.create()
 				.withSubject("fruciante")
 				.withClaim("roles", List.of())
-				.sign(Algorithm.HMAC256("secret".getBytes()));
+				.sign(JWT_ALGORITHM);
 
 		mockMvc.perform(get("/api/users").header(AUTHORIZATION, "Bearer " + token))
 				.andExpect(status().isForbidden())
@@ -95,7 +101,7 @@ class UserserviceApplicationTests {
 		String token = JWT.create()
 				.withSubject("fruciante")
 				.withClaim("roles", List.of("ROLE_USER"))
-				.sign(Algorithm.HMAC256("secret".getBytes()));
+				.sign(JWT_ALGORITHM);
 		when(userService.getUsers()).thenReturn(List.of(
 				new User("1", "Fruciante", "fruciante", "encoded-password", List.of())));
 
@@ -110,7 +116,7 @@ class UserserviceApplicationTests {
 		String token = JWT.create()
 				.withSubject("pixinguinha")
 				.withClaim("roles", List.of("ROLE_SUPER_ADMIN"))
-				.sign(Algorithm.HMAC256("secret".getBytes()));
+				.sign(JWT_ALGORITHM);
 		when(userService.getUsers()).thenReturn(List.of(
 				new User("1", "Fruciante", "fruciante", "encoded-password", List.of())));
 
@@ -125,7 +131,7 @@ class UserserviceApplicationTests {
 		String token = JWT.create()
 				.withSubject("pixinguinha")
 				.withClaim("roles", List.of("ROLE_SUPER_ADMIN"))
-				.sign(Algorithm.HMAC256("secret".getBytes()));
+				.sign(JWT_ALGORITHM);
 		when(userService.updateUser(eq("fruciante"), any(UserUpdateForm.class)))
 				.thenReturn(new User("1", "New Name", "fruciante", "encoded-password", List.of()));
 
@@ -145,7 +151,7 @@ class UserserviceApplicationTests {
 		String token = JWT.create()
 				.withSubject("fruciante")
 				.withClaim("roles", List.of("ROLE_USER"))
-				.sign(Algorithm.HMAC256("secret".getBytes()));
+				.sign(JWT_ALGORITHM);
 
 		mockMvc.perform(patch("/api/user/fruciante")
 						.header(AUTHORIZATION, "Bearer " + token)
@@ -164,7 +170,7 @@ class UserserviceApplicationTests {
 		String token = JWT.create()
 				.withSubject("pixinguinha")
 				.withClaim("roles", List.of("ROLE_SUPER_ADMIN"))
-				.sign(Algorithm.HMAC256("secret".getBytes()));
+				.sign(JWT_ALGORITHM);
 
 		mockMvc.perform(post("/api/form/addtouser")
 						.header(AUTHORIZATION, "Bearer " + token)
@@ -182,7 +188,7 @@ class UserserviceApplicationTests {
 		String token = JWT.create()
 				.withSubject("fruciante")
 				.withClaim("roles", List.of("ROLE_USER"))
-				.sign(Algorithm.HMAC256("secret".getBytes()));
+				.sign(JWT_ALGORITHM);
 
 		mockMvc.perform(post("/api/form/addtouser")
 						.header(AUTHORIZATION, "Bearer " + token)
@@ -201,7 +207,7 @@ class UserserviceApplicationTests {
 		String token = JWT.create()
 				.withSubject("pixinguinha")
 				.withClaim("roles", List.of("ROLE_SUPER_ADMIN"))
-				.sign(Algorithm.HMAC256("secret".getBytes()));
+				.sign(JWT_ALGORITHM);
 		when(userService.saveRole("ROLE_MANAGER"))
 				.thenReturn(new io.getarrays.userservice.domain.Role("generated-id", "ROLE_MANAGER"));
 
@@ -220,7 +226,7 @@ class UserserviceApplicationTests {
 		String token = JWT.create()
 				.withSubject("fruciante")
 				.withClaim("roles", List.of("ROLE_USER"))
-				.sign(Algorithm.HMAC256("secret".getBytes()));
+				.sign(JWT_ALGORITHM);
 
 		mockMvc.perform(post("/api/role/save")
 						.header(AUTHORIZATION, "Bearer " + token)
@@ -239,7 +245,7 @@ class UserserviceApplicationTests {
 		String token = JWT.create()
 				.withSubject("pixinguinha")
 				.withClaim("roles", java.util.List.of("ROLE_SUPER_ADMIN"))
-				.sign(Algorithm.HMAC256("secret".getBytes()));
+				.sign(JWT_ALGORITHM);
 		when(userService.saveUser(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
 		mockMvc.perform(post("/api/user/save")
@@ -257,7 +263,7 @@ class UserserviceApplicationTests {
 		String token = JWT.create()
 				.withSubject("moacir_santos")
 				.withClaim("roles", java.util.List.of("ROLE_USER"))
-				.sign(Algorithm.HMAC256("secret".getBytes()));
+				.sign(JWT_ALGORITHM);
 
 		mockMvc.perform(post("/api/user/save")
 						.header(AUTHORIZATION, "Bearer " + token)
@@ -275,7 +281,7 @@ class UserserviceApplicationTests {
 				.withSubject("pixinguinha")
 				.withClaim("roles", java.util.List.of("ROLE_SUPER_ADMIN"))
 				.withExpiresAt(new Date(System.currentTimeMillis() - 1_000))
-				.sign(Algorithm.HMAC256("secret".getBytes()));
+				.sign(JWT_ALGORITHM);
 
 		mockMvc.perform(get("/api/sample").header(AUTHORIZATION, "Bearer " + expiredToken))
 				.andExpect(status().isUnauthorized())

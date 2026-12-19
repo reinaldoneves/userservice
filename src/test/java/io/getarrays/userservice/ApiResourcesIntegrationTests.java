@@ -2,8 +2,6 @@ package io.getarrays.userservice;
 
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mongodb.client.MongoClient;
 import io.getarrays.userservice.domain.Role;
 import io.getarrays.userservice.domain.User;
@@ -15,8 +13,8 @@ import io.getarrays.userservice.exception.UserNotFoundException;
 import io.getarrays.userservice.service.UserServiceImpl;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -24,6 +22,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 
@@ -45,11 +45,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "spring.data.mongodb.uri=mongodb://localhost:27017/userservice")
+@SpringBootTest(properties = {
+        "spring.data.mongodb.uri=mongodb://localhost:27017/userservice",
+        "app.security.jwt.secret=test-only-jwt-secret-not-for-production-1234567890"
+})
 @AutoConfigureMockMvc
 class ApiResourcesIntegrationTests {
 
-    private static final Algorithm JWT_ALGORITHM = Algorithm.HMAC256("secret".getBytes());
+    private static final Algorithm JWT_ALGORITHM =
+            Algorithm.HMAC256("test-only-jwt-secret-not-for-production-1234567890".getBytes());
 
     @Autowired
     private MockMvc mockMvc;
@@ -299,8 +303,6 @@ class ApiResourcesIntegrationTests {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
 
-        when(userService.saveUser(any(User.class)))
-                .thenThrow(new InvalidRequestException("Name, username, and password are required"));
         mockMvc.perform(post("/api/user/save")
                         .header(AUTHORIZATION, adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -308,7 +310,23 @@ class ApiResourcesIntegrationTests {
                                 {"name":" ","username":"qa-user","password":"password"}
                                 """))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+
+        verify(userService, never()).saveUser(any(User.class));
+    }
+
+    @Test
+    void createUserRejectsUsernameMadeOfRepeatedCharacters() throws Exception {
+        mockMvc.perform(post("/api/user/save")
+                        .header(AUTHORIZATION, bearerToken("pixinguinha", "ROLE_SUPER_ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"QA User","username":"aaaaaa","password":"password"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+
+        verify(userService, never()).saveUser(any(User.class));
     }
 
     @Test
@@ -442,6 +460,36 @@ class ApiResourcesIntegrationTests {
                 .andExpect(jsonPath("$.status").value(403))
                 .andExpect(jsonPath("$.timestamp").isNotEmpty())
                 .andExpect(jsonPath("$.path").value("/api/users"));
+    }
+
+    @Test
+    void unknownEndpointsReturnNotFoundInsteadOfAuthenticationErrors() throws Exception {
+        mockMvc.perform(get("/logins"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ENDPOINT_NOT_FOUND"));
+
+        mockMvc.perform(get("/logins").header(AUTHORIZATION, "Bearer invalid-token"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ENDPOINT_NOT_FOUND"));
+
+        mockMvc.perform(post("/logins")
+                        .contentType(APPLICATION_FORM_URLENCODED)
+                        .param("username", "qa-user")
+                        .param("password", "password"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ENDPOINT_NOT_FOUND"));
+    }
+
+    @Test
+    void unmappedMvcEndpointsRequireAuthenticationByDefault() throws Exception {
+        mockMvc.perform(get("/test/security-default"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
+
+        mockMvc.perform(get("/test/security-default")
+                        .header(AUTHORIZATION, bearerToken("qa-user", "ROLE_USER")))
+                .andExpect(status().isOk())
+                .andExpect(content().string("authenticated"));
     }
 
     @Test
