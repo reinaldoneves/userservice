@@ -12,6 +12,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import io.getarrays.userservice.domain.User;
+import io.getarrays.userservice.domain.UserUpdateForm;
 import io.getarrays.userservice.service.UserServiceImpl;
 
 import java.util.Date;
@@ -19,10 +20,12 @@ import java.util.List;
 
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -100,6 +103,135 @@ class UserserviceApplicationTests {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$[0].username").value("fruciante"))
 				.andExpect(jsonPath("$[0].password").doesNotExist());
+	}
+
+	@Test
+	void superAdminCanListUsers() throws Exception {
+		String token = JWT.create()
+				.withSubject("pixinguinha")
+				.withClaim("roles", List.of("ROLE_SUPER_ADMIN"))
+				.sign(Algorithm.HMAC256("secret".getBytes()));
+		when(userService.getUsers()).thenReturn(List.of(
+				new User("1", "Fruciante", "fruciante", "encoded-password", List.of())));
+
+		mockMvc.perform(get("/api/users").header(AUTHORIZATION, "Bearer " + token))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$[0].username").value("fruciante"))
+				.andExpect(jsonPath("$[0].password").doesNotExist());
+	}
+
+	@Test
+	void superAdminCanUpdateUser() throws Exception {
+		String token = JWT.create()
+				.withSubject("pixinguinha")
+				.withClaim("roles", List.of("ROLE_SUPER_ADMIN"))
+				.sign(Algorithm.HMAC256("secret".getBytes()));
+		when(userService.updateUser(eq("fruciante"), any(UserUpdateForm.class)))
+				.thenReturn(new User("1", "New Name", "fruciante", "encoded-password", List.of()));
+
+		mockMvc.perform(patch("/api/user/fruciante")
+						.header(AUTHORIZATION, "Bearer " + token)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{"name":"New Name","password":"new-password","roles":["ROLE_USER"]}
+								"""))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.name").value("New Name"))
+				.andExpect(jsonPath("$.password").doesNotExist());
+	}
+
+	@Test
+	void userWithoutSuperAdminRoleCannotUpdateUser() throws Exception {
+		String token = JWT.create()
+				.withSubject("fruciante")
+				.withClaim("roles", List.of("ROLE_USER"))
+				.sign(Algorithm.HMAC256("secret".getBytes()));
+
+		mockMvc.perform(patch("/api/user/fruciante")
+						.header(AUTHORIZATION, "Bearer " + token)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{"name":"New Name"}
+								"""))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+		verify(userService, never()).updateUser(any(String.class), any(UserUpdateForm.class));
+	}
+
+	@Test
+	void superAdminCanAssignRoles() throws Exception {
+		String token = JWT.create()
+				.withSubject("pixinguinha")
+				.withClaim("roles", List.of("ROLE_SUPER_ADMIN"))
+				.sign(Algorithm.HMAC256("secret".getBytes()));
+
+		mockMvc.perform(post("/api/form/addtouser")
+						.header(AUTHORIZATION, "Bearer " + token)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{"username":"fruciante","roleName":"ROLE_USER"}
+								"""))
+				.andExpect(status().isOk());
+
+		verify(userService).addRoleToUser("fruciante", "ROLE_USER");
+	}
+
+	@Test
+	void userWithoutSuperAdminRoleCannotAssignRoles() throws Exception {
+		String token = JWT.create()
+				.withSubject("fruciante")
+				.withClaim("roles", List.of("ROLE_USER"))
+				.sign(Algorithm.HMAC256("secret".getBytes()));
+
+		mockMvc.perform(post("/api/form/addtouser")
+						.header(AUTHORIZATION, "Bearer " + token)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{"username":"fruciante","roleName":"ROLE_SUPER_ADMIN"}
+								"""))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+		verify(userService, never()).addRoleToUser(any(String.class), any(String.class));
+	}
+
+	@Test
+	void superAdminCanCreateRole() throws Exception {
+		String token = JWT.create()
+				.withSubject("pixinguinha")
+				.withClaim("roles", List.of("ROLE_SUPER_ADMIN"))
+				.sign(Algorithm.HMAC256("secret".getBytes()));
+		when(userService.saveRole("ROLE_MANAGER"))
+				.thenReturn(new io.getarrays.userservice.domain.Role("generated-id", "ROLE_MANAGER"));
+
+		mockMvc.perform(post("/api/role/save")
+						.header(AUTHORIZATION, "Bearer " + token)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{"name":"ROLE_MANAGER"}
+								"""))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.name").value("ROLE_MANAGER"));
+	}
+
+	@Test
+	void userWithoutSuperAdminRoleCannotCreateRole() throws Exception {
+		String token = JWT.create()
+				.withSubject("fruciante")
+				.withClaim("roles", List.of("ROLE_USER"))
+				.sign(Algorithm.HMAC256("secret".getBytes()));
+
+		mockMvc.perform(post("/api/role/save")
+						.header(AUTHORIZATION, "Bearer " + token)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{"name":"ROLE_MANAGER"}
+								"""))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+		verify(userService, never()).saveRole(any(String.class));
 	}
 
 	@Test

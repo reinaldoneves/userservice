@@ -6,8 +6,10 @@ import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.interfaces.DecodedJWT;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.getarrays.userservice.domain.Role;
+import io.getarrays.userservice.domain.RoleCreateRequest;
 import io.getarrays.userservice.domain.RoleToUserForm;
 import io.getarrays.userservice.domain.User;
+import io.getarrays.userservice.domain.UserUpdateForm;
 import io.getarrays.userservice.service.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -41,6 +43,13 @@ public class UserResource {
         return ResponseEntity.ok().body(userService.getUsers());
     }
 
+    @PatchMapping("/user/{username}")
+    public ResponseEntity<User> updateUser(
+            @PathVariable String username,
+            @RequestBody UserUpdateForm userUpdateForm) {
+        return ResponseEntity.ok(userService.updateUser(username, userUpdateForm));
+    }
+
     @PostMapping("/user/save")
     public ResponseEntity<User> saveUser(@RequestBody User user) {
         URI uri = URI.create(ServletUriComponentsBuilder
@@ -51,12 +60,12 @@ public class UserResource {
                 .body(userService.saveUser(user));
     }
     @PostMapping("/role/save")
-    public ResponseEntity<Role> saveRole(@RequestBody Role role) {
+    public ResponseEntity<Role> saveRole(@RequestBody RoleCreateRequest request) {
         URI uri = URI.create(ServletUriComponentsBuilder
                 .fromCurrentContextPath()
                 .path("/api/role/save")
                 .toUriString());
-        return ResponseEntity.created(uri).body(userService.saveRole(role));
+        return ResponseEntity.created(uri).body(userService.saveRole(request.getName()));
     }
     @PostMapping("/form/addtouser")
     public ResponseEntity<?> addRoleToUser(@RequestBody RoleToUserForm form) {

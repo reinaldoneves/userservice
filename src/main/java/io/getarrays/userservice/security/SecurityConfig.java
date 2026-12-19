@@ -14,6 +14,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 import static org.springframework.http.HttpMethod.GET;
+import static org.springframework.http.HttpMethod.PATCH;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.security.config.http.SessionCreationPolicy.STATELESS;
 
@@ -39,12 +40,22 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers(
+                                "/swagger-ui/**",
+                                "/swagger-ui.html",
+                                "/v3/api-docs/**",
+                                "/openapi.yaml").permitAll()
                         .requestMatchers("/api/login/**", "/api/token/refresh/**").permitAll()
                         .requestMatchers(GET, "/api/sample").authenticated()
-                        .requestMatchers(GET, "/api/users").hasAnyAuthority("ROLE_USER")
-                        .requestMatchers(GET, "/api/user/**").hasAnyAuthority("ROLE_USER")
+                        .requestMatchers(GET, "/api/users")
+                        .hasAnyAuthority("ROLE_USER", "ROLE_SUPER_ADMIN")
+                        .requestMatchers(GET, "/api/user/**")
+                        .hasAnyAuthority("ROLE_USER", "ROLE_SUPER_ADMIN")
+                        .requestMatchers(PATCH, "/api/user/**").hasAuthority("ROLE_SUPER_ADMIN")
                         .requestMatchers(POST, "/api/user/save/**")
                         .hasAnyAuthority("ROLE_ADMIN", "ROLE_SUPER_ADMIN")
+                        .requestMatchers(POST, "/api/role/save/**", "/api/form/addtouser/**")
+                        .hasAuthority("ROLE_SUPER_ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptionHandling -> exceptionHandling
                         .authenticationEntryPoint(securityExceptionHandler)

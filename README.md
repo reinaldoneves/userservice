@@ -2,7 +2,7 @@
 
 A REST API for user management and authentication built with Java 17, Spring Boot, Spring Security, JWT, and MongoDB.
 
-The service provides stateless authentication, role assignment, BCrypt password encoding, a protected sample endpoint, and an Actuator health endpoint. The OpenAPI 3.1 contract is available in [`openapi.yaml`](./openapi.yaml). A Swagger UI dependency is not currently configured.
+The service provides stateless authentication, role assignment, BCrypt password encoding, a protected sample endpoint, and an Actuator health endpoint. The OpenAPI 3.1 contract is available in [`openapi.yaml`](./openapi.yaml) and interactive Swagger UI is served at `/swagger-ui/index.html`.
 
 ## Features
 
@@ -92,6 +92,16 @@ Run the test suite and package the application:
 
 The default base URL is `http://localhost:8080`.
 
+### Automated API QA
+
+The API contract is maintained in [`openapi.yaml`](./openapi.yaml), and Swagger UI uses this same file at runtime. The endpoint suite uses Spring Boot `MockMvc` to exercise routing, form/JSON binding, security filters, response serialization, and exception mapping without starting a browser:
+
+```powershell
+.\mvnw.cmd "-Dtest=ApiResourcesIntegrationTests,UserserviceApplicationTests,UserServiceImplTests" test
+```
+
+The integration cases cover login and token refresh, sample and health resources, user listing and updates, user creation, role creation, and role assignment. Positive and negative cases check token/role authorization, documented status and error codes, password redaction, partial-update semantics, and service-unavailable behavior. `UserServiceImplTests` covers business rules such as password encoding, duplicate users/roles, required fields, and update semantics.
+
 Spring Boot DevTools is included in the Maven project with runtime scope. During development, it restarts the application after compiled classpath changes; it does not compile source code by itself. Ensure the IDE or Maven recompiles changed files. Actuator does not provide code live reload.
 
 ## Startup demo data
@@ -164,13 +174,14 @@ The detailed request and response contract, including error codes, is in [`opena
 | `POST` | `/api/login` | Public | Authenticate with form fields and issue tokens |
 | `GET` | `/api/token/refresh` | Refresh token required by controller | Issue a new access token |
 | `GET` | `/api/sample` | Valid access token | Return the authenticated subject and token authorities |
-| `GET` | `/api/users` | `ROLE_USER` | List users |
+| `GET` | `/api/users` | `ROLE_USER` or `ROLE_SUPER_ADMIN` | List users |
+| `PATCH` | `/api/user/{username}` | `ROLE_SUPER_ADMIN` | Update a user's name, password, or roles |
 | `POST` | `/api/user/save` | `ROLE_ADMIN` or `ROLE_SUPER_ADMIN` | Create or save a user |
-| `POST` | `/api/role/save` | Any authenticated user | Create a role or return the existing role with the same name |
-| `POST` | `/api/form/addtouser` | Any authenticated user | Assign a role to a user |
+| `POST` | `/api/role/save` | `ROLE_SUPER_ADMIN` | Create a role or return the existing role with the same name |
+| `POST` | `/api/form/addtouser` | `ROLE_SUPER_ADMIN` | Assign a role to a user |
 | `GET` | `/actuator/health` | Any authenticated user under the current security chain | Report application health |
 
-The `GET /api/users` endpoint requires `ROLE_USER`. Role creation and role assignment currently require authentication only, not `ROLE_ADMIN`.
+`ROLE_SUPER_ADMIN` can list and update users and manage roles; `ROLE_USER` can list users.
 
 ### Sample token check
 
@@ -243,7 +254,7 @@ curl --location --request GET 'http://localhost:8080/actuator/health' \
   --header 'Authorization: Bearer <access_token>'
 ```
 
-The OpenAPI 3.1 contract is maintained in [`openapi.yaml`](./openapi.yaml) and can be opened in Swagger Editor or imported into API clients. Springdoc / Swagger UI is not a project dependency, so `/swagger-ui` is not currently provided by the application.
+The OpenAPI 3.1 contract is maintained in [`openapi.yaml`](./openapi.yaml), served at `/openapi.yaml`, and displayed at `/swagger-ui/index.html`. API documentation endpoints are public; protected API operations still require the documented bearer token and roles.
 
 ## Security notes
 
@@ -252,8 +263,8 @@ This project is educational and is **not production-ready**:
 - The JWT HMAC signing secret is hardcoded in the authentication and authorization filters.
 - Demo users are created with the weak password `123456`.
 - The refresh endpoint has legacy error behavior described above.
-- User responses currently include the encoded password field.
-- Role creation and role assignment are available to any authenticated user.
-- `/api/users` currently requires authentication but no specific role.
+- User responses exclude the password field.
+- Role creation and assignment require `ROLE_SUPER_ADMIN`.
+- `/api/users` requires `ROLE_USER` or `ROLE_SUPER_ADMIN`; user updates require `ROLE_SUPER_ADMIN`.
 
 Before production use, externalize signing secrets, protect management endpoints, use response DTOs, tighten role policies, define a secure token lifecycle, and review the demo data initializer.

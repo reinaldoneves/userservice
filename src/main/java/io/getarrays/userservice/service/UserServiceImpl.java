@@ -2,6 +2,7 @@ package io.getarrays.userservice.service;
 
 import io.getarrays.userservice.domain.Role;
 import io.getarrays.userservice.domain.User;
+import io.getarrays.userservice.domain.UserUpdateForm;
 import io.getarrays.userservice.exception.DuplicateUserException;
 import io.getarrays.userservice.exception.InvalidRequestException;
 import io.getarrays.userservice.exception.InvalidUserStateException;
@@ -89,21 +90,67 @@ public class UserServiceImpl implements UserService, UserDetailsService {
     }
 
     @Override
-    public Role saveRole(Role role) {
+    public User updateUser(String username, UserUpdateForm userUpdateForm) {
+        log.info("Starting method updateUser");
+        try {
+            if (userUpdateForm == null
+                    || (userUpdateForm.getName() == null
+                    && userUpdateForm.getPassword() == null
+                    && userUpdateForm.getRoles() == null)) {
+                throw new InvalidRequestException("At least one user field must be provided");
+            }
+
+            User user = getUser(username);
+            if (userUpdateForm.getName() != null) {
+                if (!StringUtils.hasText(userUpdateForm.getName())) {
+                    throw new InvalidRequestException("Name must not be blank");
+                }
+                user.setName(userUpdateForm.getName());
+            }
+            if (userUpdateForm.getPassword() != null) {
+                if (!StringUtils.hasText(userUpdateForm.getPassword())) {
+                    throw new InvalidRequestException("Password must not be blank");
+                }
+                user.setPassword(passwordEncoder.encode(userUpdateForm.getPassword()));
+            }
+            if (userUpdateForm.getRoles() != null) {
+                List<Role> updatedRoles = new ArrayList<>();
+                for (String roleName : userUpdateForm.getRoles()) {
+                    if (!StringUtils.hasText(roleName)) {
+                        throw new InvalidRequestException("Role names must not be blank");
+                    }
+                    Role role = roleRepo.findByName(roleName);
+                    if (role == null) {
+                        throw new RoleNotFoundException(roleName);
+                    }
+                    if (updatedRoles.stream().noneMatch(existing -> existing.getName().equals(roleName))) {
+                        updatedRoles.add(role);
+                    }
+                }
+                user.setRoles(updatedRoles);
+            }
+            return userRepo.save(user);
+        } finally {
+            log.info("Finished method updateUser");
+        }
+    }
+
+    @Override
+    public Role saveRole(String roleName) {
         log.info("Starting method saveRole");
         try {
-            if (role == null || !StringUtils.hasText(role.getName())) {
+            if (!StringUtils.hasText(roleName)) {
                 throw new InvalidRequestException("Role name is required");
             }
             log.debug("Calling RoleRepo.findByName");
-            Role existingRole = roleRepo.findByName(role.getName());
+            Role existingRole = roleRepo.findByName(roleName);
             log.debug("RoleRepo.findByName completed");
             if (existingRole != null) {
                 log.info("Role already exists");
                 return existingRole;
             }
             log.debug("Calling RoleRepo.save");
-            Role savedRole = roleRepo.save(role);
+            Role savedRole = roleRepo.save(new Role(null, roleName));
             log.debug("RoleRepo.save completed");
             log.info("Role saved successfully");
             return savedRole;

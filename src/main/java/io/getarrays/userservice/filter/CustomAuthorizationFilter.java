@@ -39,12 +39,16 @@ public class CustomAuthorizationFilter extends OncePerRequestFilter {
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
-        log.debug("Authorizing {} {}", request.getMethod(), request.getServletPath());
+        log.debug("Authorizing {} {}", request.getMethod(), request.getRequestURI());
 
-        if(request.getServletPath().equals("/api/login") || request.getServletPath().equals("/api/token/refresh")) {
+        String contextPath = request.getContextPath();
+        String requestUri = request.getRequestURI();
+        if (requestUri.equals(contextPath + "/api/login")
+                || requestUri.equals(contextPath + "/api/token/refresh")) {
             log.debug("Skipping access-token authentication for login or refresh endpoint");
             filterChain.doFilter(request, response);
-        }else {
+            return;
+        } else {
             String authorizationHeader = request.getHeader(AUTHORIZATION);
             if (authorizationHeader != null && authorizationHeader.startsWith("Bearer ")) {
                 UsernamePasswordAuthenticationToken authenticationToken;

@@ -27,10 +27,10 @@ public class UserDataBuilder implements CommandLineRunner {
     }
 
     private void createRoles() {
-        userService.saveRole(new Role(null, "ROLE_USER"));
-        userService.saveRole(new Role(null, "ROLE_MANAGER"));
-        userService.saveRole(new Role(null, "ROLE_ADMIN"));
-        userService.saveRole(new Role(null, "ROLE_SUPER_ADMIN"));
+        userService.saveRole("ROLE_USER");
+        userService.saveRole("ROLE_MANAGER");
+        userService.saveRole("ROLE_ADMIN");
+        userService.saveRole("ROLE_SUPER_ADMIN");
     }
 
     private void createUsers() {
