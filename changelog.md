@@ -18,6 +18,12 @@ Este arquivo registra as mudanças relevantes do projeto. O formato segue
 
 ### Changed
 
+- Upgrade da plataforma para Java 25 LTS e Spring Boot 4.2.1, com Springdoc
+  OpenAPI 3.3.0 e starters modulares do Spring Boot 4.
+- Migração dos mappers e nós JSON para Jackson 3, mantendo os defaults mais
+  próximos ao Jackson 2 para preservar o comportamento da API.
+- Configuração explícita do annotation processor Lombok para compilação com
+  JDKs recentes e atualização do pacote de `AutoConfigureMockMvc` para Boot 4.
 - `GET /api/users` permite `ROLE_USER` e `ROLE_SUPER_ADMIN`.
 - Atualizações de usuários, criação de roles e atribuição de roles exigem
   `ROLE_SUPER_ADMIN`.
@@ -38,3 +44,4 @@ Este arquivo registra as mudanças relevantes do projeto. O formato segue
 ### Tests
 
 - `mvn test`: 59 testes passaram na última execução da suíte completa.
+- `mvn clean install` com Java 25: 59 testes passaram e o artefato foi instalado.

@@ -3,7 +3,6 @@ package io.getarrays.userservice.filter;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.exceptions.JWTCreationException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.getarrays.userservice.exception.ApiErrorResponse;
 import io.getarrays.userservice.exception.InvalidUserStateException;
 import io.getarrays.userservice.exception.MissingCredentialsException;
@@ -16,6 +15,7 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.dao.DataAccessException;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import tools.jackson.databind.ObjectMapper;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;

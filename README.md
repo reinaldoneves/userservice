@@ -1,6 +1,6 @@
 # User Service API
 
-A REST API for user management and authentication built with Java 17, Spring Boot, Spring Security, JWT, and MongoDB.
+A REST API for user management and authentication built with Java 25, Spring Boot, Spring Security, JWT, and MongoDB.
 
 The service provides stateless authentication, role assignment, BCrypt password encoding, a protected sample endpoint, and an Actuator health endpoint. The OpenAPI 3.1 contract is available in [`openapi.yaml`](./openapi.yaml) and interactive Swagger UI is served at `/swagger-ui/index.html`.
 
@@ -20,8 +20,8 @@ The service provides stateless authentication, role assignment, BCrypt password 
 
 | Technology | Purpose |
 |---|---|
-| Java 17 | Runtime and language |
-| Spring Boot 3.5.8 | Application framework |
+| Java 25 LTS | Runtime and language |
+| Spring Boot 4.2.1 | Application framework |
 | Spring Security | Authentication and authorization |
 | Spring Data MongoDB | MongoDB persistence |
 | Auth0 Java JWT | JWT creation and verification |
@@ -46,7 +46,7 @@ src/main/java/io/getarrays/userservice
 
 ## Requirements and configuration
 
-- Java 17
+- Java 25 LTS
 - MongoDB reachable by the application
 
 The application selects the `local` profile by default. MongoDB connection properties are read from `spring.data.mongodb.uri` and `spring.data.mongodb.database` in `src/main/resources/application.properties`.
