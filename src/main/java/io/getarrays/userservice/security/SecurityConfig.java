@@ -1,66 +1,80 @@
 package io.getarrays.userservice.security;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.getarrays.userservice.filter.CustomAuthenticationFilter;
 import io.getarrays.userservice.filter.CustomAuthorizationFilter;
-import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
+import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.config.annotation.web.configuration.WebSecurityConfigurerAdapter;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 import static org.springframework.http.HttpMethod.GET;
+import static org.springframework.http.HttpMethod.PATCH;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.security.config.http.SessionCreationPolicy.STATELESS;
 
 @Configuration
 @EnableWebSecurity
-@RequiredArgsConstructor
-@Deprecated
-/**
- * {@code @Warning} Super {@link WebSecurityConfigurerAdapter}
- * for all security configurations is depracated.
- * Use a org.springframework.security.web.SecurityFilterChain Bean
- * to configure HttpSecurity or a WebSecurityCustomizer Bean to configure WebSecurity
-*/
- public class SecurityConfig extends WebSecurityConfigurerAdapter {
+@Slf4j
+public class SecurityConfig {
 
-    private final UserDetailsService userDetailsService;
-    private final BCryptPasswordEncoder bCryptPasswordEncoder;
-
-    @Override
-    protected void configure(AuthenticationManagerBuilder auth) throws Exception {
-        auth.userDetailsService(userDetailsService).passwordEncoder(bCryptPasswordEncoder);
-    }
-
-    @Override
-    protected void configure(HttpSecurity http) throws Exception {
+    @Bean
+    SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            AuthenticationManager authenticationManager,
+            ApiSecurityExceptionHandler securityExceptionHandler,
+            ObjectMapper objectMapper) throws Exception {
+        log.info("Configuring security filter chain");
         CustomAuthenticationFilter customAuthenticationFilter =
-                new CustomAuthenticationFilter(authenticationManagerBean());
+                new CustomAuthenticationFilter(authenticationManager, objectMapper);
 
         customAuthenticationFilter.setFilterProcessesUrl("/api/login");
+        log.debug("Authentication filter configured for POST /api/login");
 
-//      Enable csrf (Cross site request forgery) when using web browser applications:
-//      http.csrf().csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse());
-        http.csrf().disable();
-        http.sessionManagement().sessionCreationPolicy(STATELESS);
-        http.authorizeRequests().antMatchers("/api/login/**", "/api/token/refresh/").permitAll();
-        http.authorizeRequests().antMatchers(GET, "/api/user/**").hasAnyAuthority("ROLE_USER");
-        http.authorizeRequests().antMatchers(POST, "/api/user/save/**").hasAnyAuthority("ROLE_ADMIN");
-        http.authorizeRequests().anyRequest().authenticated();
+        http
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(session -> session.sessionCreationPolicy(STATELESS))
+                .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers(
+                                "/swagger-ui/**",
+                                "/swagger-ui.html",
+                                "/v3/api-docs/**",
+                                "/openapi.yaml").permitAll()
+                        .requestMatchers("/api/login/**", "/api/token/refresh/**").permitAll()
+                        .requestMatchers(GET, "/api/sample").authenticated()
+                        .requestMatchers(GET, "/api/users")
+                        .hasAnyAuthority("ROLE_USER", "ROLE_SUPER_ADMIN")
+                        .requestMatchers(GET, "/api/user/**")
+                        .hasAnyAuthority("ROLE_USER", "ROLE_SUPER_ADMIN")
+                        .requestMatchers(PATCH, "/api/user/**").hasAuthority("ROLE_SUPER_ADMIN")
+                        .requestMatchers(POST, "/api/user/save/**")
+                        .hasAnyAuthority("ROLE_ADMIN", "ROLE_SUPER_ADMIN")
+                        .requestMatchers(POST, "/api/role/save/**", "/api/form/addtouser/**")
+                        .hasAuthority("ROLE_SUPER_ADMIN")
+                        .anyRequest().authenticated())
+                .exceptionHandling(exceptionHandling -> exceptionHandling
+                        .authenticationEntryPoint(securityExceptionHandler)
+                        .accessDeniedHandler(securityExceptionHandler))
+                .authenticationManager(authenticationManager);
         http.addFilter(customAuthenticationFilter);
-        http.addFilterBefore(new CustomAuthorizationFilter(), UsernamePasswordAuthenticationFilter.class);
+        http.addFilterBefore(
+                new CustomAuthorizationFilter(objectMapper),
+                UsernamePasswordAuthenticationFilter.class);
+        SecurityFilterChain securityFilterChain = http.build();
+        log.info("Security filter chain configured");
+        return securityFilterChain;
     }
 
     @Bean
-    @Override
-    public AuthenticationManager authenticationManagerBean() throws Exception {
-        return super.authenticationManagerBean();
+    AuthenticationManager authenticationManager(
+            AuthenticationConfiguration authenticationConfiguration) throws Exception {
+        log.debug("Resolving AuthenticationManager");
+        return authenticationConfiguration.getAuthenticationManager();
     }
 
 }

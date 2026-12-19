@@ -1,0 +1,792 @@
+openapi: 3.1.0
+info:
+  title: User Service API
+  version: 1.0.0
+  description: |
+    Contrato HTTP do serviço de usuários. O login recebe formulário
+    `application/x-www-form-urlencoded`; os demais corpos são JSON.
+
+    O login retorna `access_token` e `refresh_token`, ambos JWTs com validade
+    atual de 10 minutos. Use o access token como Bearer nas operações
+    autenticadas e o refresh token como Bearer em `/api/token/refresh`.
+
+    A maioria dos erros usa `ApiError`. A renovação de token ainda tem
+    tratamento legado: token inválido resulta em `403` com `error_message`,
+    enquanto ausência do header resulta em `500` genérico.
+servers:
+  - url: http://localhost:8080
+    description: Execução local
+tags:
+  - name: Autenticação
+  - name: Usuários
+  - name: Roles
+  - name: Monitoramento
+paths:
+  /api/login:
+    post:
+      tags: [Autenticação]
+      operationId: login
+      summary: Autenticar e emitir tokens
+      description: |
+        O filtro de autenticação lê `username` e `password` como parâmetros
+        de formulário. Não envie JSON nem um token Bearer para esta operação.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                  minLength: 1
+                password:
+                  type: string
+                  minLength: 1
+                  format: password
+      responses:
+        '200':
+          description: Credenciais aceitas; tokens emitidos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        default:
+          $ref: '#/components/responses/OtherMappedErrors'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /api/token/refresh:
+    get:
+      tags: [Autenticação]
+      operationId: refreshToken
+      summary: Renovar o access token
+      description: |
+        Envie o refresh token no header `Authorization: Bearer`. A operação
+        devolve um access token novo e o mesmo refresh token recebido. Embora
+        o filtro de segurança permita a rota, o controller exige esse header.
+        Nesta operação, erros ao processar o token são retornados pelo handler
+        legado como `403` com `error_message`; header ausente resulta em `500`
+        com o formato `ApiError`.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Access token renovado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '403':
+          description: Refresh token inválido ou falha durante a renovação (formato legado).
+          headers:
+            error:
+              description: Mensagem da exceção (pode conter detalhes internos).
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegacyRefreshError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/users:
+    get:
+      tags: [Usuários]
+      operationId: listUsers
+      summary: Listar usuários
+      description: |
+        Requer `ROLE_USER` ou `ROLE_SUPER_ADMIN`. O campo `password` nunca é
+        incluído nas respostas.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Usuários encontrados.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        default:
+          $ref: '#/components/responses/OtherMappedErrors'
+
+  /api/sample:
+    get:
+      tags: [Autenticação]
+      operationId: getProtectedSample
+      summary: Testar access token
+      description: |
+        Endpoint de demonstração que exige somente autenticação, sem uma role
+        específica. Retorna o nome e as authorities extraídos do token validado.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Access token válido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SampleResponse'
+              example:
+                message: Authenticated request
+                username: pixinguinha
+                authorities: [ROLE_SUPER_ADMIN]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        default:
+          $ref: '#/components/responses/OtherMappedErrors'
+
+  /actuator/health:
+    get:
+      tags: [Monitoramento]
+      operationId: actuatorHealth
+      summary: Consultar saúde da aplicação
+      description: |
+        Endpoint padrão do Spring Boot Actuator. Com a configuração padrão do
+        projeto, apenas `health` é exposto via HTTP. A cadeia de segurança da
+        aplicação atual exige um access token também para este caminho.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Aplicação saudável (ou status desconhecido).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActuatorHealth'
+              example:
+                status: UP
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        default:
+          $ref: '#/components/responses/OtherMappedErrors'
+        '503':
+          description: Aplicação ou dependência indisponível.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActuatorHealth'
+              example:
+                status: DOWN
+
+  /api/user/{username}:
+    patch:
+      tags: [Usuários]
+      operationId: updateUser
+      summary: Atualizar usuário
+      description: |
+        Requer `ROLE_SUPER_ADMIN`. Atualiza parcialmente nome, senha e roles;
+        `username` é o identificador e não pode ser alterado. Omitir um campo
+        preserva seu valor atual; enviar `roles: []` remove todas as roles.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdate'
+      responses:
+        '200':
+          description: Usuário atualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        default:
+          $ref: '#/components/responses/OtherMappedErrors'
+
+  /api/user/save:
+    post:
+      tags: [Usuários]
+      operationId: createUser
+      summary: Criar usuário
+      description: |
+        Requer um access token com a autoridade `ROLE_ADMIN` ou
+        `ROLE_SUPER_ADMIN`. A senha é codificada antes de ser armazenada e
+        nunca é incluída nas respostas.
+        Os campos são validados pelo serviço (`name`, `username` e `password`
+        não podem estar em branco); não há validação Bean Validation ativada
+        neste controller.
+        Se `id` corresponder a um documento existente, `MongoRepository.save`
+        pode atualizá-lo; a operação ainda responde com status `201`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserInput'
+      responses:
+        '201':
+          description: Usuário criado.
+          headers:
+            Location:
+              description: URI do usuário criado (atualmente aponta para o endpoint de criação).
+              schema:
+                type: string
+                format: uri
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        default:
+          $ref: '#/components/responses/OtherMappedErrors'
+
+  /api/role/save:
+    post:
+      tags: [Roles]
+      operationId: createRole
+      summary: Criar ou obter uma role
+      description: |
+        Requer `ROLE_SUPER_ADMIN`. Se já existir uma role com o mesmo nome,
+        o serviço retorna a role existente com status `201`. O ID é gerado pelo
+        MongoDB e não deve ser enviado na criação.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleCreateInput'
+      responses:
+        '201':
+          description: Role criada ou role existente retornada.
+          headers:
+            Location:
+              description: URI da operação de criação.
+              schema:
+                type: string
+                format: uri
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        default:
+          $ref: '#/components/responses/OtherMappedErrors'
+
+  /api/form/addtouser:
+    post:
+      tags: [Roles]
+      operationId: assignRoleToUser
+      summary: Atribuir role a usuário
+      description: |
+        Requer `ROLE_SUPER_ADMIN`. A atribuição é idempotente: se o usuário
+        já possuir a role, nenhuma alteração é feita.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleAssignmentInput'
+      responses:
+        '200':
+          description: Role atribuída ou já existente; corpo vazio.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        default:
+          $ref: '#/components/responses/OtherMappedErrors'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Use o access token, exceto em `/api/token/refresh`, que exige o refresh token.
+
+  schemas:
+    TokenPair:
+      type: object
+      required: [access_token, refresh_token]
+      properties:
+        access_token:
+          type: string
+          description: JWT de acesso, válido por 10 minutos na configuração atual.
+        refresh_token:
+          type: string
+          description: JWT de renovação, atualmente também válido por 10 minutos.
+
+    SampleResponse:
+      type: object
+      required: [message, username, authorities]
+      properties:
+        message:
+          type: string
+        username:
+          type: string
+        authorities:
+          type: array
+          items:
+            type: string
+
+    ActuatorHealth:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [UP, DOWN, OUT_OF_SERVICE, UNKNOWN]
+
+    LegacyRefreshError:
+      type: object
+      required: [error_message]
+      properties:
+        error_message:
+          type: string
+          description: Mensagem da exceção, retornada diretamente pelo handler legado.
+
+    UserInput:
+      type: object
+      required: [name, username, password]
+      properties:
+        id:
+          type: string
+          description: |
+            Opcional; normalmente gerado pelo MongoDB. Se corresponder a um
+            documento existente, o repositório pode atualizá-lo.
+        name:
+          type: string
+          minLength: 1
+        username:
+          type: string
+          minLength: 1
+        password:
+          type: string
+          minLength: 1
+          format: password
+        roles:
+          type: [array, 'null']
+          description: Opcional; se omitido ou nulo, é armazenado como lista vazia.
+          items:
+            $ref: '#/components/schemas/Role'
+
+    UserUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        password:
+          type: string
+          minLength: 1
+          format: password
+        roles:
+          type: array
+          items:
+            type: string
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        username:
+          type: string
+        password:
+          type: string
+          writeOnly: true
+          description: Enviado apenas em requisições e nunca incluído nas respostas.
+        roles:
+          type: [array, 'null']
+          items:
+            $ref: '#/components/schemas/Role'
+
+    Role:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          readOnly: true
+          description: Gerado pelo MongoDB.
+        name:
+          type: string
+          minLength: 1
+
+    RoleCreateInput:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+
+    RoleAssignmentInput:
+      type: object
+      required: [username, roleName]
+      properties:
+        username:
+          type: string
+          minLength: 1
+        roleName:
+          type: string
+          minLength: 1
+
+    ApiError:
+      type: object
+      additionalProperties: false
+      required: [timestamp, status, error, code, message, path]
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        status:
+          type: integer
+        error:
+          type: string
+          description: Texto do status HTTP.
+        code:
+          type: string
+          description: Código estável para tratamento pelo cliente.
+          enum:
+            - MISSING_CREDENTIALS
+            - INVALID_CREDENTIALS
+            - AUTHENTICATION_SERVICE_UNAVAILABLE
+            - AUTHENTICATION_REQUIRED
+            - INVALID_ACCESS_TOKEN
+            - ACCESS_DENIED
+            - INVALID_REQUEST
+            - MALFORMED_REQUEST
+            - INVALID_PARAMETER
+            - USER_NOT_FOUND
+            - ROLE_NOT_FOUND
+            - USER_ALREADY_EXISTS
+            - RESOURCE_ALREADY_EXISTS
+            - ENDPOINT_NOT_FOUND
+            - METHOD_NOT_ALLOWED
+            - NOT_ACCEPTABLE
+            - UNSUPPORTED_MEDIA_TYPE
+            - TOKEN_GENERATION_FAILED
+            - INVALID_USER_STATE
+            - DATABASE_UNAVAILABLE
+            - INTERNAL_SERVER_ERROR
+        message:
+          type: string
+          description: Mensagem segura para o cliente; não contém detalhes internos inesperados.
+        path:
+          type: string
+          description: Caminho HTTP que originou a resposta.
+
+  responses:
+    BadRequest:
+      description: |
+        Requisição inválida. Códigos possíveis conforme operação:
+        `MISSING_CREDENTIALS`, `INVALID_REQUEST`, `MALFORMED_REQUEST`
+        ou `INVALID_PARAMETER`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          examples:
+            missingCredentials:
+              summary: Campos username/password ausentes no login
+              value:
+                timestamp: '2026-12-18T12:00:00Z'
+                status: 400
+                error: Bad Request
+                code: MISSING_CREDENTIALS
+                message: Username and password are required
+                path: /api/login
+            malformedRequest:
+              summary: Corpo JSON ausente ou malformado
+              value:
+                timestamp: '2026-12-18T12:00:00Z'
+                status: 400
+                error: Bad Request
+                code: MALFORMED_REQUEST
+                message: Request body is missing or malformed
+                path: /api/user/save
+            invalidRequest:
+              summary: Campos obrigatórios inválidos
+              value:
+                timestamp: '2026-12-18T12:00:00Z'
+                status: 400
+                error: Bad Request
+                code: INVALID_REQUEST
+                message: Name, username, and password are required
+                path: /api/user/save
+
+    Unauthorized:
+      description: |
+        Autenticação ausente ou inválida. Códigos possíveis:
+        `INVALID_CREDENTIALS`, `AUTHENTICATION_REQUIRED`,
+        ou `INVALID_ACCESS_TOKEN`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          examples:
+            invalidCredentials:
+              summary: Login rejeitado
+              value:
+                timestamp: '2026-12-18T12:00:00Z'
+                status: 401
+                error: Unauthorized
+                code: INVALID_CREDENTIALS
+                message: Username or password is incorrect
+                path: /api/login
+            authenticationRequired:
+              summary: Access token ausente
+              value:
+                timestamp: '2026-12-18T12:00:00Z'
+                status: 401
+                error: Unauthorized
+                code: AUTHENTICATION_REQUIRED
+                message: Authentication is required
+                path: /api/users
+            invalidAccessToken:
+              summary: Access token inválido ou expirado
+              value:
+                timestamp: '2026-12-18T12:00:00Z'
+                status: 401
+                error: Unauthorized
+                code: INVALID_ACCESS_TOKEN
+                message: Access token is invalid or expired
+                path: /api/users
+
+    Forbidden:
+      description: Access token válido, mas sem a autoridade exigida pelo endpoint.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            timestamp: '2026-12-18T12:00:00Z'
+            status: 403
+            error: Forbidden
+            code: ACCESS_DENIED
+            message: You do not have permission to access this resource
+            path: /api/user/save
+
+    NotFound:
+      description: Usuário/role referenciado não existe.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          examples:
+            userNotFound:
+              value:
+                timestamp: '2026-12-18T12:00:00Z'
+                status: 404
+                error: Not Found
+                code: USER_NOT_FOUND
+                message: 'User not found: john'
+                path: /api/form/addtouser
+            roleNotFound:
+              value:
+                timestamp: '2026-12-18T12:00:00Z'
+                status: 404
+                error: Not Found
+                code: ROLE_NOT_FOUND
+                message: 'Role not found: ROLE_UNKNOWN'
+                path: /api/form/addtouser
+
+    Conflict:
+      description: Usuário ou recurso com valor único já existe.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          examples:
+            userAlreadyExists:
+              value:
+                timestamp: '2026-12-18T12:00:00Z'
+                status: 409
+                error: Conflict
+                code: USER_ALREADY_EXISTS
+                message: A user with this username already exists
+                path: /api/user/save
+            resourceAlreadyExists:
+              value:
+                timestamp: '2026-12-18T12:00:00Z'
+                status: 409
+                error: Conflict
+                code: RESOURCE_ALREADY_EXISTS
+                message: A resource with the same unique value already exists
+                path: /api/role/save
+
+    MethodNotAllowed:
+      description: Método HTTP não suportado para a rota.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            timestamp: '2026-12-18T12:00:00Z'
+            status: 405
+            error: Method Not Allowed
+            code: METHOD_NOT_ALLOWED
+            message: The HTTP method is not supported for this endpoint
+            path: /api/users
+
+    NotAcceptable:
+      description: O tipo de resposta solicitado não é suportado.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            timestamp: '2026-12-18T12:00:00Z'
+            status: 406
+            error: Not Acceptable
+            code: NOT_ACCEPTABLE
+            message: The requested response media type is not supported
+            path: /api/users
+
+    UnsupportedMediaType:
+      description: O tipo de conteúdo da requisição não é suportado.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            timestamp: '2026-12-18T12:00:00Z'
+            status: 415
+            error: Unsupported Media Type
+            code: UNSUPPORTED_MEDIA_TYPE
+            message: The request media type is not supported
+            path: /api/user/save
+
+    InternalServerError:
+      description: Falha interna. Erros inesperados retornam mensagem genérica.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          examples:
+            tokenGenerationFailed:
+              value:
+                timestamp: '2026-12-18T12:00:00Z'
+                status: 500
+                error: Internal Server Error
+                code: TOKEN_GENERATION_FAILED
+                message: Authentication tokens could not be generated
+                path: /api/token/refresh
+            invalidUserState:
+              value:
+                timestamp: '2026-12-18T12:00:00Z'
+                status: 500
+                error: Internal Server Error
+                code: INVALID_USER_STATE
+                message: Stored user data is incomplete
+                path: /api/form/addtouser
+            unexpected:
+              value:
+                timestamp: '2026-12-18T12:00:00Z'
+                status: 500
+                error: Internal Server Error
+                code: INTERNAL_SERVER_ERROR
+                message: An unexpected error occurred
+                path: /api/users
+
+    ServiceUnavailable:
+      description: Banco de dados ou serviço de autenticação indisponível.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          examples:
+            databaseUnavailable:
+              value:
+                timestamp: '2026-12-18T12:00:00Z'
+                status: 503
+                error: Service Unavailable
+                code: DATABASE_UNAVAILABLE
+                message: The database operation could not be completed
+                path: /api/users
+            authenticationServiceUnavailable:
+              value:
+                timestamp: '2026-12-18T12:00:00Z'
+                status: 503
+                error: Service Unavailable
+                code: AUTHENTICATION_SERVICE_UNAVAILABLE
+                message: Authentication service is temporarily unavailable
+                path: /api/login
+
+    OtherMappedErrors:
+      description: Outros erros HTTP tratados pela aplicação, como método ou tipo de conteúdo não suportados.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'

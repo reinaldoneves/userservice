@@ -6,17 +6,18 @@ import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.interfaces.DecodedJWT;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.getarrays.userservice.domain.Role;
+import io.getarrays.userservice.domain.RoleCreateRequest;
 import io.getarrays.userservice.domain.RoleToUserForm;
 import io.getarrays.userservice.domain.User;
+import io.getarrays.userservice.domain.UserUpdateForm;
 import io.getarrays.userservice.service.UserService;
-import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URI;
 import java.util.Date;
@@ -35,10 +36,18 @@ import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 public class UserResource {
 
     private final UserService userService;
+    private final ObjectMapper objectMapper;
 
     @GetMapping("/users")
     public ResponseEntity<List<User>> getUsers() {
         return ResponseEntity.ok().body(userService.getUsers());
+    }
+
+    @PatchMapping("/user/{username}")
+    public ResponseEntity<User> updateUser(
+            @PathVariable String username,
+            @RequestBody UserUpdateForm userUpdateForm) {
+        return ResponseEntity.ok(userService.updateUser(username, userUpdateForm));
     }
 
     @PostMapping("/user/save")
@@ -51,12 +60,12 @@ public class UserResource {
                 .body(userService.saveUser(user));
     }
     @PostMapping("/role/save")
-    public ResponseEntity<Role> saveRole(@RequestBody Role role) {
+    public ResponseEntity<Role> saveRole(@RequestBody RoleCreateRequest request) {
         URI uri = URI.create(ServletUriComponentsBuilder
                 .fromCurrentContextPath()
                 .path("/api/role/save")
                 .toUriString());
-        return ResponseEntity.created(uri).body(userService.saveRole(role));
+        return ResponseEntity.created(uri).body(userService.saveRole(request.getName()));
     }
     @PostMapping("/form/addtouser")
     public ResponseEntity<?> addRoleToUser(@RequestBody RoleToUserForm form) {
@@ -67,9 +76,6 @@ public class UserResource {
     @GetMapping("/token/refresh")
     public void refreshToken(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String authorizationHeader = request.getHeader(AUTHORIZATION);
-
-        //Business logic in the controller layer?
-        //I'm just following the tutorial people...
 
         if (authorizationHeader != null && authorizationHeader.startsWith("Bearer ")) {
             try {
@@ -93,7 +99,7 @@ public class UserResource {
                 tokens.put("access_token", access_token);
                 tokens.put("refresh_token", refresh_token);
                 response.setContentType(APPLICATION_JSON_VALUE);
-                new ObjectMapper().writeValue(response.getOutputStream(), tokens);
+                objectMapper.writeValue(response.getOutputStream(), tokens);
 
             } catch (Exception exception) {
                 response.setHeader("error", exception.getMessage());
@@ -102,7 +108,7 @@ public class UserResource {
                 Map<String,String> error = new HashMap<>();
                 error.put("error_message", exception.getMessage());
                 response.setContentType(APPLICATION_JSON_VALUE);
-                new ObjectMapper().writeValue(response.getOutputStream(), error);
+                objectMapper.writeValue(response.getOutputStream(), error);
             }
         } else {
             throw new RuntimeException("Refresh token is missing");
