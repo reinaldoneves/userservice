@@ -32,3 +32,6 @@ build/
 
 ### VS Code ###
 .vscode/
+openapi.yaml
+src/main/resources/melhorias.txt
+src/main/resources/userservice_db_user.md
