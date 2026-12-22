@@ -349,8 +349,9 @@ paths:
         e conter apenas letras ASCII, números, ponto, hífen ou underscore.
         Também não pode consistir apenas no mesmo caractere repetido. `name`
         e `password` não podem estar em branco.
-        Se `id` corresponder a um documento existente, `MongoRepository.save`
-        pode atualizá-lo; a operação ainda responde com status `201`.
+        O `id` é gerado pelo MongoDB e não deve ser enviado na criação.
+        Roles são informadas pelo nome e devem existir previamente; o serviço
+        resolve cada role persistida antes de salvar o usuário.
       security:
         - bearerAuth: []
       requestBody:
@@ -378,6 +379,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
         '500':
@@ -587,13 +590,9 @@ components:
 
     UserInput:
       type: object
+      additionalProperties: false
       required: [name, username, password]
       properties:
-        id:
-          type: string
-          description: |
-            Opcional; normalmente gerado pelo MongoDB. Se corresponder a um
-            documento existente, o repositório pode atualizá-lo.
         name:
           type: string
           minLength: 1
@@ -610,9 +609,18 @@ components:
           type: [array, 'null']
           description: Opcional; se omitido ou nulo, é armazenado como lista vazia.
           items:
-            $ref: '#/components/schemas/Role'
+            $ref: '#/components/schemas/RoleReferenceInput'
         clientDetails:
           $ref: '#/components/schemas/ClientDetailsInput'
+
+    RoleReferenceInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
 
     ClientDetailsInput:
       type: object

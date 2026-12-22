@@ -98,6 +98,52 @@ class UserServiceImplTests {
     }
 
     @Test
+    void saveUserResolvesRoleReferencesBeforePersisting() {
+        Role persistedRole = new Role("role-id", "ROLE_USER");
+        User user = new User(
+                null,
+                "Alice",
+                "alice",
+                "plain-password",
+                new ArrayList<>(List.of(new Role(null, "ROLE_USER"))));
+        when(userRepo.existsByUsername("alice")).thenReturn(false);
+        when(roleRepo.findByName("ROLE_USER")).thenReturn(persistedRole);
+        when(passwordEncoder.encode("plain-password")).thenReturn("encoded-password");
+        when(userRepo.save(user)).thenReturn(user);
+
+        User savedUser = userService.saveUser(user);
+
+        assertEquals(List.of(persistedRole), savedUser.getRoles());
+        verify(userRepo).save(user);
+    }
+
+    @Test
+    void saveUserRejectsUnknownRoleBeforePersisting() {
+        User user = new User(
+                null,
+                "Alice",
+                "alice",
+                "plain-password",
+                new ArrayList<>(List.of(new Role(null, "ROLE_UNKNOWN"))));
+        when(userRepo.existsByUsername("alice")).thenReturn(false);
+        when(roleRepo.findByName("ROLE_UNKNOWN")).thenReturn(null);
+
+        assertThrows(RoleNotFoundException.class, () -> userService.saveUser(user));
+
+        verify(userRepo, never()).save(user);
+    }
+
+    @Test
+    void saveUserRejectsClientSuppliedIdToPreventOverwritingExistingUser() {
+        User user = new User("51", "Alice", "alice", "password", new ArrayList<>());
+
+        assertThrows(InvalidRequestException.class, () -> userService.saveUser(user));
+
+        verify(userRepo, never()).existsByUsername("alice");
+        verify(userRepo, never()).save(user);
+    }
+
+    @Test
     void saveUserRejectsBlankRequiredFieldsBeforeRepositoryAccess() {
         User user = new User(null, " ", "alice", "password", new ArrayList<>());
 

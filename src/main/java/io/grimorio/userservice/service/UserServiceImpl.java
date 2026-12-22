@@ -68,6 +68,9 @@ public class UserServiceImpl implements UserService, UserDetailsService {
                     || !StringUtils.hasText(user.getPassword())) {
                 throw new InvalidRequestException("Name, username, and password are required");
             }
+            if (user.getId() != null) {
+                throw new InvalidRequestException("User ID must not be provided when creating a user");
+            }
             if (user.getRoles() == null) {
                 user.setRoles(new ArrayList<>());
             }
@@ -89,6 +92,18 @@ public class UserServiceImpl implements UserService, UserDetailsService {
             if (userRepo.existsByUsername(user.getUsername())) {
                 throw new DuplicateUserException();
             }
+            List<Role> resolvedRoles = new ArrayList<>();
+            for (Role requestedRole : user.getRoles()) {
+                Role persistedRole = roleRepo.findByName(requestedRole.getName());
+                if (persistedRole == null) {
+                    throw new RoleNotFoundException(requestedRole.getName());
+                }
+                if (resolvedRoles.stream()
+                            .noneMatch(role -> role.getName().equals(persistedRole.getName()))) {
+                    resolvedRoles.add(persistedRole);
+                }
+            }
+            user.setRoles(resolvedRoles);
             user.setPassword(passwordEncoder.encode(user.getPassword()));
             log.debug("Calling UserRepo.save");
             User savedUser = userRepo.save(user);
