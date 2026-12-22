@@ -1,6 +1,7 @@
 package io.grimorio.userservice.service;
 
 import io.grimorio.userservice.domain.Role;
+import io.grimorio.userservice.domain.ClientDetails;
 import io.grimorio.userservice.domain.User;
 import io.grimorio.userservice.domain.UserUpdateForm;
 import io.grimorio.userservice.exception.DuplicateUserException;
@@ -103,6 +104,27 @@ class UserServiceImplTests {
         assertThrows(InvalidRequestException.class, () -> userService.saveUser(user));
 
         verify(userRepo, never()).save(user);
+    }
+
+    @Test
+    void saveUserRejectsClientDetailsWithoutClientId() {
+        User user = new User(null, "Alice", "alice", "password", new ArrayList<>());
+        user.setClientDetails(new ClientDetails(null, "alice@example.com", null, null, null, null));
+
+        assertThrows(InvalidRequestException.class, () -> userService.saveUser(user));
+
+        verify(userRepo, never()).existsByUsername("alice");
+    }
+
+    @Test
+    void saveUserRejectsBlankClientScope() {
+        User user = new User(null, "Alice", "alice", "password", new ArrayList<>());
+        user.setClientDetails(new ClientDetails(
+                "client-a", null, null, null, List.of(" "), null));
+
+        assertThrows(InvalidRequestException.class, () -> userService.saveUser(user));
+
+        verify(userRepo, never()).existsByUsername("alice");
     }
 
     @Test

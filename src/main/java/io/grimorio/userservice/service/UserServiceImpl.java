@@ -75,6 +75,17 @@ public class UserServiceImpl implements UserService, UserDetailsService {
                     .anyMatch(role -> role == null || !StringUtils.hasText(role.getName()))) {
                 throw new InvalidRequestException("Each role must have a name");
             }
+            if (user.getClientDetails() != null) {
+                if (!StringUtils.hasText(user.getClientDetails().getClientId())) {
+                    throw new InvalidRequestException(
+                            "Client ID is required when client details are provided");
+                }
+                if (containsBlank(user.getClientDetails().getScopes())
+                        || containsBlank(user.getClientDetails().getPermissions())) {
+                    throw new InvalidRequestException(
+                            "Client scopes and permissions must not contain blank values");
+                }
+            }
             if (userRepo.existsByUsername(user.getUsername())) {
                 throw new DuplicateUserException();
             }
@@ -229,6 +240,10 @@ public class UserServiceImpl implements UserService, UserDetailsService {
                 || user.getRoles().stream().anyMatch(role -> role == null || !StringUtils.hasText(role.getName()))) {
             throw new InvalidUserStateException();
         }
+    }
+
+    private boolean containsBlank(List<String> values) {
+        return values != null && values.stream().anyMatch(value -> !StringUtils.hasText(value));
     }
 
     @Override
