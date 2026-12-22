@@ -3,6 +3,8 @@ package io.grimorio.userservice.security;
 import com.auth0.jwt.algorithms.Algorithm;
 import io.grimorio.userservice.filter.CustomAuthenticationFilter;
 import io.grimorio.userservice.filter.CustomAuthorizationFilter;
+import io.grimorio.userservice.service.JwtTokenService;
+import io.grimorio.userservice.service.UserService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -22,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.http.HttpMethod.PATCH;
 import static org.springframework.http.HttpMethod.POST;
+import static org.springframework.http.HttpMethod.PUT;
 import static org.springframework.security.config.http.SessionCreationPolicy.STATELESS;
 
 @Configuration
@@ -36,12 +39,15 @@ public class SecurityConfig {
             ApiSecurityExceptionHandler securityExceptionHandler,
             ObjectMapper objectMapper,
             Algorithm jwtAlgorithm,
+            JwtTokenService jwtTokenService,
+            UserService userService,
             RequestMappingHandlerMapping requestMappingHandlerMapping) throws Exception {
         log.info("Configuring security filter chain");
         RequestMatcher publicEndpoints = publicEndpointMatcher();
         RequestMatcher mappedControllers = mappedControllerMatcher(requestMappingHandlerMapping);
         CustomAuthenticationFilter customAuthenticationFilter =
-                new CustomAuthenticationFilter(authenticationManager, objectMapper, jwtAlgorithm);
+                new CustomAuthenticationFilter(
+                        authenticationManager, objectMapper, jwtTokenService, userService);
 
         customAuthenticationFilter.setFilterProcessesUrl("/api/login");
         log.debug("Authentication filter configured for POST /api/login");
@@ -57,6 +63,12 @@ public class SecurityConfig {
                         .requestMatchers(PATCH, "/api/user/*").hasAuthority("ROLE_SUPER_ADMIN")
                         .requestMatchers(POST, "/api/user/save")
                         .hasAnyAuthority("ROLE_ADMIN", "ROLE_SUPER_ADMIN")
+                        .requestMatchers(GET, "/api/token/configurations/*")
+                        .hasAuthority("ROLE_ADMIN")
+                        .requestMatchers(PUT, "/api/token/configurations/*")
+                        .hasAuthority("ROLE_ADMIN")
+                        .requestMatchers(POST, "/api/token/debug")
+                        .hasAuthority("ROLE_SUPER_ADMIN")
                         .requestMatchers(POST, "/api/role/save", "/api/form/addtouser")
                         .hasAuthority("ROLE_SUPER_ADMIN")
                         .requestMatchers("/actuator/**").authenticated()

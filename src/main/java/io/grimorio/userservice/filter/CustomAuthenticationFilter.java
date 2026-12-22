@@ -1,18 +1,17 @@
 package io.grimorio.userservice.filter;
 
-import com.auth0.jwt.JWT;
-import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.exceptions.JWTCreationException;
 import io.grimorio.userservice.exception.ApiErrorResponse;
 import io.grimorio.userservice.exception.InvalidUserStateException;
 import io.grimorio.userservice.exception.MissingCredentialsException;
+import io.grimorio.userservice.service.JwtTokenService;
+import io.grimorio.userservice.service.UserService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
-import org.springframework.security.core.userdetails.User;
 import org.springframework.dao.DataAccessException;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import tools.jackson.databind.ObjectMapper;
@@ -23,10 +22,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Instant;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
@@ -40,15 +37,18 @@ public class CustomAuthenticationFilter extends UsernamePasswordAuthenticationFi
 
     private final AuthenticationManager authenticationManager;
     private final ObjectMapper objectMapper;
-    private final Algorithm jwtAlgorithm;
+    private final JwtTokenService jwtTokenService;
+    private final UserService userService;
 
     public CustomAuthenticationFilter(
             AuthenticationManager authenticationManager,
             ObjectMapper objectMapper,
-            Algorithm jwtAlgorithm) {
+            JwtTokenService jwtTokenService,
+            UserService userService) {
         this.authenticationManager = authenticationManager;
         this.objectMapper = objectMapper;
-        this.jwtAlgorithm = jwtAlgorithm;
+        this.jwtTokenService = jwtTokenService;
+        this.userService = userService;
     }
 
     @Override
@@ -74,22 +74,19 @@ public class CustomAuthenticationFilter extends UsernamePasswordAuthenticationFi
 
     @Override
     protected void successfulAuthentication(HttpServletRequest request, HttpServletResponse response, FilterChain chain, Authentication authentication) throws IOException, ServletException {
-        User user = (User) authentication.getPrincipal();
+        org.springframework.security.core.userdetails.User principal =
+                (org.springframework.security.core.userdetails.User) authentication.getPrincipal();
         try {
-            String accessToken = JWT.create()
-                    .withSubject(user.getUsername())
-                    .withExpiresAt(new Date(System.currentTimeMillis() + 10 * 60 * 1000))
-                    .withIssuer(request.getRequestURL().toString())
-                    .withClaim("roles", user.getAuthorities().stream()
+            io.grimorio.userservice.domain.User user = userService.getUser(principal.getUsername());
+            String issuer = request.getRequestURL().toString();
+            String accessToken = jwtTokenService.createAccessToken(
+                    user,
+                    principal.getAuthorities().stream()
                             .map(authority -> authority.getAuthority())
-                            .collect(Collectors.toList()))
-                    .sign(jwtAlgorithm);
-
-            String refreshToken = JWT.create()
-                    .withSubject(user.getUsername())
-                    .withExpiresAt(new Date(System.currentTimeMillis() + 10 * 60 * 1000))
-                    .withIssuer(request.getRequestURL().toString())
-                    .sign(jwtAlgorithm);
+                            .filter(authority -> !authority.startsWith("FACTOR_"))
+                            .toList(),
+                    issuer);
+            String refreshToken = jwtTokenService.createRefreshToken(user.getUsername(), issuer);
 
             Map<String, String> tokens = new HashMap<>();
             tokens.put("access_token", accessToken);

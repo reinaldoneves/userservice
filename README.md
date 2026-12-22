@@ -159,6 +159,32 @@ Authorization: Bearer <access_token>
 
 The current implementation sets both token lifetimes to 10 minutes.
 
+### Per-client token claims
+
+An administrator can choose additional claims for a client. The user's
+`clientDetails` (accepted when creating the user) supplies optional values such
+as email, tenant, department, scopes, and permissions. The `roles` claim is
+always retained for compatibility; configured claims without a value are
+omitted.
+
+```http
+PUT /api/token/configurations/acme
+Authorization: Bearer <admin_access_token>
+Content-Type: application/json
+
+{"claims":["user_id","email","tenant_id","scope","permissions","client_id"]}
+```
+
+Only the allowlisted claims can be selected. A `ROLE_SUPER_ADMIN` does not
+implicitly receive access to this endpoint; it requires `ROLE_ADMIN`.
+
+### Token debugging
+
+`ROLE_SUPER_ADMIN` can submit a JWT to `POST /api/token/debug`. The response
+includes its header, claims, and whether signature and time validations pass.
+Claims are untrusted when validation fails. The endpoint never returns the JWT
+string or signing key; avoid sending production credentials to it.
+
 ### Refresh
 
 Send the **refresh token** as a Bearer token:
@@ -178,6 +204,8 @@ The detailed request and response contract, including error codes, is in [`opena
 |---|---|---|---|
 | `POST` | `/api/login` | Public | Authenticate with form fields and issue tokens |
 | `GET` | `/api/token/refresh` | Refresh token required by controller | Issue a new access token |
+| `GET`, `PUT` | `/api/token/configurations/{clientId}` | `ROLE_ADMIN` only | Read or configure additional JWT claims for a client |
+| `POST` | `/api/token/debug` | `ROLE_SUPER_ADMIN` | Inspect a supplied JWT without returning the raw token |
 | `GET` | `/api/sample` | Valid access token | Return the authenticated subject and token authorities |
 | `GET` | `/api/users` | `ROLE_USER` or `ROLE_SUPER_ADMIN` | List users |
 | `PATCH` | `/api/user/{username}` | `ROLE_SUPER_ADMIN` | Update a user's name, password, or roles |

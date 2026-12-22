@@ -9,6 +9,7 @@ import io.grimorio.userservice.domain.RoleCreateRequest;
 import io.grimorio.userservice.domain.RoleToUserForm;
 import io.grimorio.userservice.domain.User;
 import io.grimorio.userservice.domain.UserUpdateForm;
+import io.grimorio.userservice.service.JwtTokenService;
 import io.grimorio.userservice.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -21,11 +22,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URI;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.http.HttpStatus.FORBIDDEN;
@@ -38,6 +37,7 @@ public class UserResource {
 
     private final UserService userService;
     private final ObjectMapper objectMapper;
+    private final JwtTokenService jwtTokenService;
     private final Algorithm jwtAlgorithm;
 
     @GetMapping("/users")
@@ -87,14 +87,10 @@ public class UserResource {
                 String username = decodedJWT.getSubject();
                 User user = userService.getUser(username);
 
-                String access_token = JWT.create()
-                        .withSubject(user.getUsername())
-                        .withExpiresAt(new Date(System.currentTimeMillis() + 10 * 60 *1000))
-                        .withIssuer(request.getRequestURL().toString())
-                        .withClaim("roles", user.getRoles().stream()
-                                .map(Role::getName)
-                                .collect(Collectors.toList()))
-                        .sign(jwtAlgorithm);
+                String access_token = jwtTokenService.createAccessToken(
+                        user,
+                        user.getRoles().stream().map(Role::getName).toList(),
+                        request.getRequestURL().toString());
 
                 Map<String,String> tokens = new HashMap<>();
                 tokens.put("access_token", access_token);

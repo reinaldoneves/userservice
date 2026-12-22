@@ -68,6 +68,9 @@ public class UserServiceImpl implements UserService, UserDetailsService {
                     || !StringUtils.hasText(user.getPassword())) {
                 throw new InvalidRequestException("Name, username, and password are required");
             }
+            if (user.getId() != null) {
+                throw new InvalidRequestException("User ID must not be provided when creating a user");
+            }
             if (user.getRoles() == null) {
                 user.setRoles(new ArrayList<>());
             }
@@ -75,9 +78,32 @@ public class UserServiceImpl implements UserService, UserDetailsService {
                     .anyMatch(role -> role == null || !StringUtils.hasText(role.getName()))) {
                 throw new InvalidRequestException("Each role must have a name");
             }
+            if (user.getClientDetails() != null) {
+                if (!StringUtils.hasText(user.getClientDetails().getClientId())) {
+                    throw new InvalidRequestException(
+                            "Client ID is required when client details are provided");
+                }
+                if (containsBlank(user.getClientDetails().getScopes())
+                        || containsBlank(user.getClientDetails().getPermissions())) {
+                    throw new InvalidRequestException(
+                            "Client scopes and permissions must not contain blank values");
+                }
+            }
             if (userRepo.existsByUsername(user.getUsername())) {
                 throw new DuplicateUserException();
             }
+            List<Role> resolvedRoles = new ArrayList<>();
+            for (Role requestedRole : user.getRoles()) {
+                Role persistedRole = roleRepo.findByName(requestedRole.getName());
+                if (persistedRole == null) {
+                    throw new RoleNotFoundException(requestedRole.getName());
+                }
+                if (resolvedRoles.stream()
+                            .noneMatch(role -> role.getName().equals(persistedRole.getName()))) {
+                    resolvedRoles.add(persistedRole);
+                }
+            }
+            user.setRoles(resolvedRoles);
             user.setPassword(passwordEncoder.encode(user.getPassword()));
             log.debug("Calling UserRepo.save");
             User savedUser = userRepo.save(user);
@@ -229,6 +255,10 @@ public class UserServiceImpl implements UserService, UserDetailsService {
                 || user.getRoles().stream().anyMatch(role -> role == null || !StringUtils.hasText(role.getName()))) {
             throw new InvalidUserStateException();
         }
+    }
+
+    private boolean containsBlank(List<String> values) {
+        return values != null && values.stream().anyMatch(value -> !StringUtils.hasText(value));
     }
 
     @Override

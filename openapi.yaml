@@ -98,6 +98,108 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+  /api/token/configurations/{clientId}:
+    get:
+      tags: [Autenticação]
+      operationId: getTokenClaimsConfiguration
+      summary: Consultar configuração de claims do cliente
+      description: Requer exclusivamente `ROLE_ADMIN`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: clientId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Configuração atual; uma configuração sem claims adicionais é retornada se ainda não existir.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenClaimsConfiguration'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    put:
+      tags: [Autenticação]
+      operationId: updateTokenClaimsConfiguration
+      summary: Configurar claims adicionais do cliente
+      description: |
+        Requer exclusivamente `ROLE_ADMIN`. Claims selecionáveis:
+        `user_id`, `username`, `email`, `name`, `authorities`, `tenant_id`,
+        `department`, `scope`, `permissions` e `client_id`. A claim `roles`
+        sempre é emitida para manter compatibilidade. Claims sem valor no
+        perfil do usuário são omitidas. A lista enviada substitui a anterior.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: clientId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenClaimsConfigurationInput'
+      responses:
+        '200':
+          description: Configuração persistida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenClaimsConfiguration'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /api/token/debug:
+    post:
+      tags: [Autenticação]
+      operationId: inspectToken
+      summary: Inspecionar um JWT para depuração
+      description: |
+        Requer `ROLE_SUPER_ADMIN`. Retorna header, claims e o resultado de
+        validação do token enviado. Claims são mostradas mesmo quando a
+        validação falha e, nesse caso, não devem ser confiadas. Nunca retorna
+        o JWT bruto nem a chave de assinatura. Não envie tokens de produção
+        para esta operação.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenDebugInput'
+      responses:
+        '200':
+          description: Token inspecionado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenDebugResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/users:
     get:
       tags: [Usuários]
@@ -247,8 +349,9 @@ paths:
         e conter apenas letras ASCII, números, ponto, hífen ou underscore.
         Também não pode consistir apenas no mesmo caractere repetido. `name`
         e `password` não podem estar em branco.
-        Se `id` corresponder a um documento existente, `MongoRepository.save`
-        pode atualizá-lo; a operação ainda responde com status `201`.
+        O `id` é gerado pelo MongoDB e não deve ser enviado na criação.
+        Roles são informadas pelo nome e devem existir previamente; o serviço
+        resolve cada role persistida antes de salvar o usuário.
       security:
         - bearerAuth: []
       requestBody:
@@ -276,6 +379,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
         '500':
@@ -384,6 +489,76 @@ components:
           type: string
           description: JWT de renovação, atualmente também válido por 10 minutos.
 
+    TokenClaimsConfigurationInput:
+      type: object
+      additionalProperties: false
+      required: [claims]
+      properties:
+        claims:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            enum:
+              - user_id
+              - username
+              - email
+              - name
+              - authorities
+              - tenant_id
+              - department
+              - scope
+              - permissions
+              - client_id
+
+    TokenClaimsConfiguration:
+      type: object
+      required: [clientId, claims]
+      properties:
+        clientId:
+          type: string
+        claims:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            enum:
+              - user_id
+              - username
+              - email
+              - name
+              - authorities
+              - tenant_id
+              - department
+              - scope
+              - permissions
+              - client_id
+
+    TokenDebugInput:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+          format: password
+          description: JWT enviado apenas para inspeção; não é incluído na resposta.
+
+    TokenDebugResponse:
+      type: object
+      required: [header, claims, tokenValid]
+      properties:
+        header:
+          type: object
+          additionalProperties: true
+        claims:
+          type: object
+          additionalProperties: true
+          description: Claims não são confiáveis quando tokenValid é false.
+        tokenValid:
+          type: boolean
+          description: Indica se assinatura e validações temporais do JWT foram aceitas.
+
     SampleResponse:
       type: object
       required: [message, username, authorities]
@@ -415,13 +590,9 @@ components:
 
     UserInput:
       type: object
+      additionalProperties: false
       required: [name, username, password]
       properties:
-        id:
-          type: string
-          description: |
-            Opcional; normalmente gerado pelo MongoDB. Se corresponder a um
-            documento existente, o repositório pode atualizá-lo.
         name:
           type: string
           minLength: 1
@@ -438,7 +609,40 @@ components:
           type: [array, 'null']
           description: Opcional; se omitido ou nulo, é armazenado como lista vazia.
           items:
-            $ref: '#/components/schemas/Role'
+            $ref: '#/components/schemas/RoleReferenceInput'
+        clientDetails:
+          $ref: '#/components/schemas/ClientDetailsInput'
+
+    RoleReferenceInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+
+    ClientDetailsInput:
+      type: object
+      description: Perfil opcional associado ao cliente, usado como fonte para claims adicionais.
+      properties:
+        clientId:
+          type: string
+        email:
+          type: string
+          format: email
+        tenantId:
+          type: string
+        department:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        permissions:
+          type: array
+          items:
+            type: string
 
     UserUpdate:
       type: object
@@ -472,6 +676,10 @@ components:
           type: [array, 'null']
           items:
             $ref: '#/components/schemas/Role'
+        clientDetails:
+          allOf:
+            - $ref: '#/components/schemas/ClientDetailsInput'
+          writeOnly: true
 
     Role:
       type: object

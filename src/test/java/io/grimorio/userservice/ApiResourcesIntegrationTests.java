@@ -4,6 +4,8 @@ import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.mongodb.client.MongoClient;
 import io.grimorio.userservice.domain.Role;
+import io.grimorio.userservice.domain.ClientDetails;
+import io.grimorio.userservice.domain.TokenClaimsConfiguration;
 import io.grimorio.userservice.domain.User;
 import io.grimorio.userservice.domain.UserUpdateForm;
 import io.grimorio.userservice.exception.DuplicateUserException;
@@ -11,6 +13,7 @@ import io.grimorio.userservice.exception.InvalidRequestException;
 import io.grimorio.userservice.exception.RoleNotFoundException;
 import io.grimorio.userservice.exception.UserNotFoundException;
 import io.grimorio.userservice.service.UserServiceImpl;
+import io.grimorio.userservice.repo.TokenClaimsConfigurationRepo;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -35,6 +38,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.http.MediaType.APPLICATION_FORM_URLENCODED;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -70,6 +74,9 @@ class ApiResourcesIntegrationTests {
     @MockitoBean
     private MongoClient mongoClient;
 
+    @MockitoBean
+    private TokenClaimsConfigurationRepo tokenClaimsConfigurationRepo;
+
     @Test
     void loginIssuesAccessAndRefreshTokensForValidFormCredentials() throws Exception {
         UserDetails user = org.springframework.security.core.userdetails.User
@@ -78,6 +85,21 @@ class ApiResourcesIntegrationTests {
                 .authorities("ROLE_USER")
                 .build();
         when(userService.loadUserByUsername("qa-user")).thenReturn(user);
+        User tokenUser = new User(
+                "user-id", "QA User", "qa-user", "encoded-password", List.of());
+        tokenUser.setClientDetails(new ClientDetails(
+                "client-a",
+                "qa@example.com",
+                "tenant-a",
+                "engineering",
+                List.of("read", "write"),
+                List.of("users:read")));
+        when(userService.getUser("qa-user")).thenReturn(tokenUser);
+        when(tokenClaimsConfigurationRepo.findById("client-a"))
+                .thenReturn(java.util.Optional.of(new TokenClaimsConfiguration(
+                        "client-a",
+                        List.of("user_id", "username", "email", "name", "authorities",
+                                "tenant_id", "department", "scope", "permissions", "client_id"))));
 
         MvcResult result = mockMvc.perform(post("/api/login")
                         .contentType(APPLICATION_FORM_URLENCODED)
@@ -95,7 +117,118 @@ class ApiResourcesIntegrationTests {
                 List.of("ROLE_USER"),
                 JWT.decode(response.get("access_token").asText())
                         .getClaim("roles").asList(String.class));
+        assertEquals(
+                "user-id",
+                JWT.decode(response.get("access_token").asText())
+                        .getClaim("user_id").asString());
+        assertEquals(
+                "qa@example.com",
+                JWT.decode(response.get("access_token").asText())
+                        .getClaim("email").asString());
+        assertEquals(
+                "read write",
+                JWT.decode(response.get("access_token").asText())
+                        .getClaim("scope").asString());
         assertEquals("qa-user", JWT.decode(response.get("refresh_token").asText()).getSubject());
+    }
+
+    @Test
+    void adminCanConfigureClientTokenClaims() throws Exception {
+        when(tokenClaimsConfigurationRepo.save(any(TokenClaimsConfiguration.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/api/token/configurations/client-a")
+                        .header(AUTHORIZATION, bearerToken("qa-admin", "ROLE_ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"claims":["email","tenant_id","permissions"]}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.clientId").value("client-a"))
+                .andExpect(jsonPath("$.claims[0]").value("email"));
+
+        verify(tokenClaimsConfigurationRepo).save(any(TokenClaimsConfiguration.class));
+    }
+
+    @Test
+    void tokenConfigurationRejectsUnsupportedClaims() throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/api/token/configurations/client-a")
+                        .header(AUTHORIZATION, bearerToken("qa-admin", "ROLE_ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"claims":["password"]}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
+        verifyNoInteractions(tokenClaimsConfigurationRepo);
+    }
+
+    @Test
+    void tokenConfigurationIsAvailableOnlyToAdminRole() throws Exception {
+        mockMvc.perform(get("/api/token/configurations/client-a")
+                        .header(AUTHORIZATION, bearerToken("qa-user", "ROLE_USER")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+        mockMvc.perform(get("/api/token/configurations/client-a")
+                        .header(AUTHORIZATION, bearerToken("qa-root", "ROLE_SUPER_ADMIN")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+        verifyNoInteractions(tokenClaimsConfigurationRepo);
+    }
+
+    @Test
+    void superAdminCanInspectTokenWithoutReturningRawJwt() throws Exception {
+        String inspectedToken = JWT.create()
+                .withSubject("qa-user")
+                .withClaim("email", "qa@example.com")
+                .sign(JWT_ALGORITHM);
+
+        MvcResult result = mockMvc.perform(post("/api/token/debug")
+                        .header(AUTHORIZATION, bearerToken("qa-root", "ROLE_SUPER_ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                java.util.Map.of("token", inspectedToken))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tokenValid").value(true))
+                .andExpect(jsonPath("$.claims.sub").value("qa-user"))
+                .andExpect(jsonPath("$.claims.email").value("qa@example.com"))
+                .andReturn();
+
+        org.junit.jupiter.api.Assertions.assertFalse(
+                result.getResponse().getContentAsString().contains(inspectedToken));
+    }
+
+    @Test
+    void tokenDebugMarksInvalidSignatureWithoutRejectingTheInspection() throws Exception {
+        String invalidSignatureToken = JWT.create()
+                .withSubject("untrusted-subject")
+                .sign(Algorithm.HMAC256("another-test-secret-that-is-long-enough-123456"));
+
+        mockMvc.perform(post("/api/token/debug")
+                        .header(AUTHORIZATION, bearerToken("qa-root", "ROLE_SUPER_ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                java.util.Map.of("token", invalidSignatureToken))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tokenValid").value(false))
+                .andExpect(jsonPath("$.claims.sub").value("untrusted-subject"));
+    }
+
+    @Test
+    void nonSuperAdminCannotInspectToken() throws Exception {
+        mockMvc.perform(post("/api/token/debug")
+                        .header(AUTHORIZATION, bearerToken("qa-admin", "ROLE_ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"token":"not-returned"}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
     }
 
     @Test

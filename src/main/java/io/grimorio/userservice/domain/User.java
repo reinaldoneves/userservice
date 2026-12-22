@@ -7,6 +7,7 @@ import lombok.NoArgsConstructor;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.Valid;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.DBRef;
 import org.springframework.data.mongodb.core.mapping.Document;
@@ -40,5 +41,12 @@ public class User {
     private String password;
     @DBRef
     private Collection<Role> roles = new ArrayList<>();
+    @Valid
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    private ClientDetails clientDetails;
+
+    public User(String id, String name, String username, String password, Collection<Role> roles) {
+        this(id, name, username, password, roles, null);
+    }
 
 }
