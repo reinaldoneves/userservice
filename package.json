@@ -1,0 +1,10 @@
+{
+  "devDependencies": {
+    "msw": "^3.0.13"
+  },
+  "msw": {
+    "workerDirectory": [
+      "public"
+    ]
+  }
+}

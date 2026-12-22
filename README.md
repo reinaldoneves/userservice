@@ -33,7 +33,7 @@ The service provides stateless authentication, role assignment, BCrypt password 
 ## Project layout
 
 ```text
-src/main/java/io/getarrays/userservice
+src/main/java/io/grimorio/userservice
 ├── domain/       User, Role, and role-assignment request models
 ├── exception/    API error models, application exceptions, and REST advice
 ├── filter/       JWT authentication and authorization filters
